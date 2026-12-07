@@ -316,9 +316,12 @@ function draw(){
   drawBigDial(R1, S.step >= 2 ? r.bigPos : 0);
   drawSmallDial(R2, r, S.step >= 1);
 
-  // 指针：小盘蓝（分），大盘红（秒）
-  drawHand(CX, CY, R1 - 54, s.bigAngle, '#dc2626', 4.5, 22);
-  drawHand(SX, SY, R2 - 26, s.smallAngle, '#2563eb', 3.8, 14);
+  // 指针：末端必须落到刻度线上，否则视觉上无法判断指在哪一格。
+  // 大盘刻度外端 r-4、长刻度外端 r-6；指针尖取 r-8，配合 round 端帽（+2.25px）
+  // 恰好落在长刻度外端，秒针指向哪根 0.1 s 刻度一目了然。
+  // 小盘刻度外端 r-4；指针尖取 r-6，同样贴住刻度。
+  drawHand(CX, CY, R1 - 8, s.bigAngle, '#dc2626', 4.5, 22);
+  drawHand(SX, SY, R2 - 6, s.smallAngle, '#2563eb', 3.8, 14);
 
   // 底部规格
   txt(18, H - 16, 'JM504 型 · 小盘 15 min / 0.5 min · 大盘 30 s / 0.1 s', '#94a3b8', 13, 'left');
@@ -383,7 +386,9 @@ var last = performance.now();
 function loop(now){
   var dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (S.running){
-    S.T += dt * S.speed;
+    // 机械秒表擒纵机构每 0.1 s 跳一格，指针末端始终落在刻度线上。
+    // 若直接加连续 dt，指针会停在两格之间，末端看似"指不准刻度"。
+    S.T = Math.round((S.T + dt * S.speed) * 10) / 10;
     if (S.T >= 900) S.T = 0;
     render();
   }
