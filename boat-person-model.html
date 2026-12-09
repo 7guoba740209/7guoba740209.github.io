@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>人船模型 · 五种典型情境</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --card:#ffffff; --ink:#1f2937; --sub:#5b6b7f;
+    --line:#dbe3ee; --accent:#2563eb; --accent2:#0e7490;
+    --red:#ef4444; --blue:#2563eb; --green:#16a34a; --orange:#f59e0b; --purple:#8b5cf6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;}
+  .wrap{max-width:1380px;margin:0 auto;padding:18px 22px 40px;}
+  header h1{font-size:26px;margin:0 0 4px;letter-spacing:.5px}
+  header p{margin:0 0 14px;color:var(--sub);font-size:14px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .tab{border:1px solid var(--line);background:#fff;color:var(--sub);
+       padding:9px 15px;border-radius:9px;cursor:pointer;font-size:14px;font-weight:600;
+       transition:.15s}
+  .tab:hover{border-color:#9db8e8;color:var(--accent)}
+  .tab.on{background:var(--accent);border-color:var(--accent);color:#fff;
+          box-shadow:0 3px 10px rgba(37,99,235,.22)}
+  .layout{display:flex;gap:16px;align-items:flex-start}
+  .stageBox{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);
+            border-radius:14px;overflow:hidden;box-shadow:0 4px 18px rgba(30,50,80,.06)}
+  #stage{display:block;width:100%;height:auto;background:#eaf4fb}
+  .controls{padding:12px 16px;border-top:1px solid var(--line);display:flex;
+            gap:12px;align-items:center;flex-wrap:wrap;background:#fbfcfe}
+  button.ctl{border:1px solid var(--line);background:#fff;border-radius:8px;
+             padding:7px 14px;cursor:pointer;font-size:13px;color:var(--ink);font-weight:600}
+  button.ctl.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.ctl:hover{filter:brightness(.97)}
+  input[type=range]{accent-color:var(--accent)}
+  .tlabel{font-size:13px;color:var(--sub);min-width:38px}
+  .panel{width:330px;flex:none;background:var(--card);border:1px solid var(--line);
+         border-radius:14px;padding:16px;box-shadow:0 4px 18px rgba(30,50,80,.06)}
+  .panel h2{font-size:17px;margin:0 0 6px}
+  .badge{display:inline-block;font-size:11px;background:#e8f0fe;color:var(--accent);
+         padding:2px 8px;border-radius:20px;margin-left:6px;vertical-align:2px}
+  .desc{font-size:13px;color:var(--sub);line-height:1.65;margin:8px 0 12px}
+  .sec{font-size:12px;font-weight:700;color:var(--accent2);margin:14px 0 6px;
+       letter-spacing:.5px;border-left:3px solid var(--accent2);padding-left:8px}
+  .sliders label{display:block;font-size:12px;color:var(--sub);margin:8px 0 2px}
+  .sliders .row{display:flex;align-items:center;gap:8px}
+  .sliders input[type=range]{flex:1}
+  .sliders .val{font-size:12px;color:var(--ink);min-width:56px;text-align:right;font-variant-numeric:tabular-nums}
+  table.data{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.data td{padding:5px 2px;border-bottom:1px dashed var(--line)}
+  table.data td:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+  .formula{background:#f0f7ff;border:1px solid #d6e6fb;border-radius:10px;
+           padding:10px 12px;font-size:13px;line-height:1.7}
+  .formula b{color:var(--red)}
+  .note{font-size:12px;color:var(--sub);margin-top:10px;line-height:1.6}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-top:10px}
+  .legend i{display:inline-block;width:12px;height:3px;border-radius:2px;vertical-align:3px;margin-right:4px}
+  @media(max-width:1050px){.layout{flex-direction:column}.panel{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>人船模型 · 五种典型情境</h1>
+    <p>核心：系统在某方向初动量为零且不受外力 → 质心位置不变 → m人·x人 + M船·x船 = 0（矢量式）。拖动参数与播放，观察位移关系。</p>
+  </header>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="layout">
+    <div class="stageBox">
+      <svg id="stage" viewBox="0 0 900 480" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="controls">
+        <button class="ctl pri" id="btnPlay">⏸ 暂停</button>
+        <button class="ctl" id="btnReset">↺ 重置</button>
+        <span class="tlabel">时间</span>
+        <input type="range" id="seek" min="0" max="100" step="0.1" value="0" style="flex:1;min-width:120px">
+        <span class="tlabel" id="tRead">0.0s</span>
+        <span class="tlabel">倍速</span>
+        <select id="speed" class="ctl" style="padding:5px 8px">
+          <option value="0.5">0.5×</option><option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option><option value="2">2×</option>
+        </select>
+      </div>
+      <div class="legend">
+        <span><i style="background:#ef4444"></i>人位移</span>
+        <span><i style="background:#2563eb"></i>船位移</span>
+        <span><i style="background:#16a34a"></i>质心位置（固定）</span>
+        <span><i style="background:#f59e0b"></i>速度</span>
+        <span><i style="background:#8b5cf6"></i>相对位移</span>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <h2 id="mTitle">模型说明</h2>
+      <div class="desc" id="mDesc"></div>
+      <div class="sec">可调参数</div>
+      <div class="sliders" id="sliders"></div>
+      <div class="sec">实时数据</div>
+      <table class="data" id="dataTable"></table>
+      <div class="sec">关键关系</div>
+      <div class="formula" id="formula"></div>
+      <div class="note" id="note"></div>
+    </aside>
+  </div>
+</div>
+
+<!-- 全局 marker：一次定义，所有场景共用，避免多 SVG 重复 id -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="ah-red" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto"><polygon points="0 0,10 5,0 10" fill="#ef4444"/></marker>
+  <marker id="ah-blue" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto"><polygon points="0 0,10 5,0 10" fill="#2563eb"/></marker>
+  <marker id="ah-green" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto"><polygon points="0 0,10 5,0 10" fill="#16a34a"/></marker>
+  <marker id="ah-orange" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto"><polygon points="0 0,10 5,0 10" fill="#f59e0b"/></marker>
+  <marker id="ah-purple" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto"><polygon points="0 0,10 5,0 10" fill="#8b5cf6"/></marker>
+</defs></svg>
+
+<script>
+"use strict";
+var ERR = [];
+window.onerror = function(m,s,l,c){ ERR.push(m+"@L"+l); document.title = "ERR:"+ERR.join(" | "); };
+
+/* ===================== 工具函数 ===================== */
+function T(x,y,s,opt){
+  opt=opt||{};
+  var size=opt.size||14, fill=opt.fill||"#1f2937", anchor=opt.anchor||"start",
+      weight=opt.weight||"normal", stroke=opt.stroke||"";
+  return '<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+fill+'" text-anchor="'+anchor+
+         '" font-weight="'+weight+'" font-family="Microsoft YaHei, PingFang SC, sans-serif"'+
+         (stroke?' stroke="'+stroke+'" stroke-width="3.2" paint-order="stroke"':'')+'>'+s+'</text>';
+}
+function AR(x1,y1,x2,y2,color,marker,w){
+  w=w||3;
+  var dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy);
+  if(L<7) return "";
+  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+color+
+         '" stroke-width="'+w+'" stroke-linecap="round" marker-end="url(#'+marker+')"/>';
+}
+/* 画在实物上的位移矢量：先铺一层半透明白底，避免与物体填充糊在一起 */
+function VEC(x1,y1,x2,y2,color,marker,w){
+  w=w||3.2;
+  var dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy);
+  if(L<7) return "";
+  var s='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+
+        '" stroke="#ffffff" stroke-width="'+(w+2.6)+'" stroke-linecap="round" opacity=".82"/>';
+  s+=AR(x1,y1,x2,y2,color,marker,w);
+  return s;
+}
+function DASH(x1,y1,x2,y2,color,dash,w){
+  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+color+
+         '" stroke-width="'+(w||1.4)+'" stroke-dasharray="'+(dash||"6,5")+'"/>';
+}
+function DOT(x,y,r,color){
+  return '<circle cx="'+x+'" cy="'+y+'" r="'+(r||4)+'" fill="'+color+'"/>';
+}
+function person(x,feetY,dir,color,phase,s){
+  s=s||1;
+  var sw=Math.sin(phase||0)*7*s;
+  var skin="#f2c9a4";
+  return '<g>'+
+    '<circle cx="'+x+'" cy="'+(feetY-39*s)+'" r="7.2*s" fill="'+skin+'" stroke="#8a5a33" stroke-width="1"/>'+
+    '<line x1="'+x+'" y1="'+(feetY-31*s)+'" x2="'+x+'" y2="'+(feetY-14*s)+'" stroke="'+color+'" stroke-width="5*s" stroke-linecap="round"/>'+
+    '<line x1="'+x+'" y1="'+(feetY-27*s)+'" x2="'+(x+dir*11*s)+'" y2="'+(feetY-19*s)+'" stroke="'+color+'" stroke-width="3*s" stroke-linecap="round"/>'+
+    '<line x1="'+x+'" y1="'+(feetY-27*s)+'" x2="'+(x-dir*9*s)+'" y2="'+(feetY-17*s)+'" stroke="'+color+'" stroke-width="3*s" stroke-linecap="round"/>'+
+    '<line x1="'+x+'" y1="'+(feetY-14*s)+'" x2="'+(x+sw)+'" y2="'+feetY+'" stroke="#334155" stroke-width="3.4*s" stroke-linecap="round"/>'+
+    '<line x1="'+x+'" y1="'+(feetY-14*s)+'" x2="'+(x-sw)+'" y2="'+feetY+'" stroke="#334155" stroke-width="3.4*s" stroke-linecap="round"/>'+
+  '</g>';
+}
+function boat(xLeft,yTop,w,h,fill,deck){
+  var xr=xLeft+w, yb=yTop+h, k=18;
+  return '<g>'+
+    '<polygon points="'+xLeft+','+yTop+' '+xr+','+yTop+' '+(xr-k)+','+yb+' '+(xLeft+k)+','+yb+
+      '" fill="'+fill+'" stroke="#7c4f24" stroke-width="1.5"/>'+
+    '<rect x="'+xLeft+'" y="'+(yTop-5)+'" width="'+w+'" height="7" rx="2" fill="'+(deck||"#e8c39e")+'" stroke="#7c4f24" stroke-width="1"/>'+
+  '</g>';
+}
+function water(){
+  var s='<rect x="0" y="330" width="900" height="150" fill="#cfe8f7"/>';
+  s+='<line x1="0" y1="330" x2="900" y2="330" stroke="#7db4d8" stroke-width="2"/>';
+  for(var i=0;i<7;i++){
+    var y=350+i*19;
+    s+='<path d="M0 '+y+' q30 -6 60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0 t60 0" fill="none" stroke="#a9d3ec" stroke-width="1.3"/>';
+  }
+  return s;
+}
+function groundGround(){
+  var s='<rect x="0" y="345" width="900" height="135" fill="#eef2f6"/>';
+  s+='<line x1="0" y1="345" x2="900" y2="345" stroke="#94a3b8" stroke-width="2"/>';
+  for(var i=0;i<26;i++){var x=10+i*35; s+=DASH(x,345,x-16,366,"#cbd5e1","4,5",1.2);}
+  return s;
+}
+function ruler(){
+  var s=DASH(120,448,820,448,"#94a3b8","2,4",1.2);
+  for(var i=0;i<=17;i++){
+    var x=120+i*40;
+    s+='<line x1="'+x+'" y1="444" x2="'+x+'" y2="'+(i%5===0?456:452)+'" stroke="#94a3b8" stroke-width="1"/>';
+    if(i%5===0) s+=T(x,470,i+" m",{size:11,fill:"#64748b",anchor:"middle"});
+  }
+  return s;
+}
+function comLine(x,y1,y2,label){
+  var s=DASH(x,y1,x,y2,"#16a34a","7,5",1.8);
+  s+='<circle cx="'+x+'" cy="'+y1+'" r="5" fill="#16a34a"/>';
+  s+=T(x+10,y1+4,label||"质心 C（固定）",{size:12,fill:"#16a34a",weight:"bold"});
+  return s;
+}
+function ghostBoat(xLeft,yTop,w,h){
+  return '<rect x="'+xLeft+'" y="'+yTop+'" width="'+w+'" height="'+h+'" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="7,5" opacity=".85"/>'+
+         T(xLeft+w+8,yTop+18,"初始位置",{size:11,fill:"#94a3b8",anchor:"start"});
+}
+function phaseBanner(text){
+  return '<rect x="330" y="16" width="240" height="30" rx="8" fill="#ffffff" stroke="#dbe3ee"/>'+
+         T(450,36,text,{size:14,fill:"#0e7490",anchor:"middle",weight:"bold"});
+}
+/* 位移合成条：物体位移 + 载体位移 = 相对位移（走完恰为船长/等效长度） */
+function sumBar(aLab,a,bLab,b,cap,total,x0,y0,w){
+  x0=x0||210; y0=y0||396; w=w||480;
+  var sum=a+b, done=Math.abs(sum-total)<0.02, fs=w<400?11:12.5;
+  var s='<rect x="'+x0+'" y="'+y0+'" width="'+w+'" height="48" rx="10" fill="#ffffff" stroke="#dbe3ee"/>';
+  s+=T(x0+12,y0+18,'|'+aLab+'|='+a.toFixed(2)+' + |'+bLab+'|='+b.toFixed(2)+' = '+sum.toFixed(2)+' m',{size:fs,fill:"#1f2937",weight:"bold"});
+  s+='<line x1="'+(x0+12)+'" y1="'+(y0+25)+'" x2="'+(x0+12+Math.min(1,sum/(total||1))*(w-24))+'" y2="'+(y0+25)+'" stroke="#8b5cf6" stroke-width="3.5" stroke-linecap="round"/>';
+  s+=T(x0+12,y0+42,cap+'='+total.toFixed(2)+' m'+(done?' ✓位移和等于船长':'（走完时相等）'),{size:fs-0.5,fill:done?"#16a34a":"#0e7490",weight:"bold"});
+  return s;
+}
+
+/* ===================== 车上摆球：能量守恒数值积分 =====================
+   系统：光滑水平面上小车 M，车上悬点挂长 l 的摆球 m。
+   初态：摆球在右侧水平位置(θ=+90°)由静止释放。
+   守恒：水平动量=0 ⇒ 质心水平位置不变；机械能守恒 ⇒ 求 θ(t)。
+   摆角 θ 自竖直方向量起。能量方程给出：
+     θ̇² = 2g·cosθ / [ l·( M·cos²θ/(M+m) + sin²θ ) ]
+   以 θ 为积分变量数值求 t(θ)，得到一周期内的 θ(t) 表。 */
+var PEND_CACHE={};
+function pendTable(M,m,l,g){
+  g=g||10;
+  var key=M+'_'+m+'_'+l+'_'+g;
+  if(PEND_CACHE[key]) return PEND_CACHE[key];
+  var N=1200, pts=[], t=0, half=Math.PI/2;
+  for(var i=0;i<=N;i++){
+    var th=half-Math.PI*i/N;          // θ: +90° → -90°
+    pts.push([t,th]);
+    if(i<N){
+      var th2=half-Math.PI*(i+1)/N;
+      var mid=(th+th2)/2, c=Math.cos(mid), sn=Math.sin(mid);
+      var den=l*(M*c*c/(M+m)+sn*sn);
+      var om=Math.sqrt(2*g*Math.max(c,1e-12)/den);  // |dθ/dt|
+      t+=(th-th2)/om;                               // dt = -dθ/|θ̇|
+    }
+  }
+  var T2=t, full=pts.slice();
+  for(var j=N-1;j>=0;j--) full.push([2*T2-pts[j][0], pts[j][1]]); // 对称返回
+  var tab={T:2*T2, pts:full};
+  PEND_CACHE[key]=tab;
+  return tab;
+}
+function pendTheta(tab,tq){
+  var p=tab.pts;
+  if(tq<=0) return p[0][1];
+  if(tq>=tab.T) return p[p.length-1][1];
+  var lo=0,hi=p.length-1;
+  while(hi-lo>1){var mid=(lo+hi)>>1; if(p[mid][0]<=tq) lo=mid; else hi=mid;}
+  var f=(tq-p[lo][0])/((p[hi][0]-p[lo][0])||1);
+  return p[lo][1]+(p[hi][1]-p[lo][1])*f;
+}
+
+/* ===================== 五个模型 ===================== */
+var S = 40; // px per meter (水平)
+var MODELS = [
+
+/* ① 经典人船 —— 位移箭头标出具体起点、终点 */
+{
+  key:"classic", name:"① 经典人船", badge:"基础",
+  desc:"人从船头走到船尾。水平方向不受外力，系统质心始终停在原处：人向右走多少，船就向左退多少，且按质量反比分配。红、蓝位移箭头直接画在人、船实物上，并都从人的初始位置（即船的初始左端）画起。",
+  T:4,
+  params:{
+    M:{label:"船质量 M",min:40,max:260,step:10,value:120,unit:"kg"},
+    m:{label:"人质量 m",min:20,max:140,step:5,value:60,unit:"kg"},
+    L:{label:"船长 L",min:2,max:7,step:0.5,value:4,unit:"m"}
+  },
+  formula:"人对地：x人 = M/(M+m) · s相对<br>船对地：x船 = −m/(M+m) · s相对<br><b>m·x人 = M·|x船|</b>（质心不动）",
+  note:"人、船两矢量同从人的初始位置（船初始左端）画起；两箭头端点间距即人相对船的位移，走完恰为船长 L。质量越大的一方，对地位移越小。",
+  state:function(t,v){
+    var u=Math.min(1,t/this.T), L=v.L, M=v.M, m=v.m;
+    var sRel=u*L;                       // 人相对船向右位移(m)
+    var xBoat=-m/(M+m)*sRel;            // 船对地(m), 向左为负
+    var xMan=M/(M+m)*sRel;              // 人对地(m), 向右为正
+    var x0=240;                         // 船初始左端 px
+    var boatLeft=x0+xBoat*S, boatW=L*S;
+    var personX=boatLeft+sRel*S;
+    var comX=x0+S*(M*(L/2)+m*0)/(M+m);
+    var d="";
+    d+=water();
+    d+=ghostBoat(x0,280,boatW,50);
+    d+=boat(boatLeft,280,boatW,50,"#c98b4b");
+    // 初始人位置虚影：矢量起点就落在这个实际位置上
+    d+='<g opacity=".26">'+person(x0,280,1,"#2f6fb0",0,1.05)+'</g>';
+    d+=person(personX,280,1,"#2f6fb0",t*8,1.05);
+    d+=T(boatLeft+boatW/2,302,"船 M="+M+" kg",{size:12,fill:"#5b3a12",anchor:"middle",weight:"bold"});
+    d+=comLine(comX,60,330);
+    // 人位移：起点=初始人身体中心，终点=当前人身体中心（箭头画在人身上）
+    var py=258, xA0=x0, xA1=personX;
+    d+=VEC(xA0,py,xA1,py,"#ef4444","ah-red",3.4);
+    d+=DOT(xA0,py,4,"#ef4444"); d+=DOT(xA1,py,4,"#ef4444");
+    d+=T(xA0,218,"人起点",{size:11,fill:"#ef4444",anchor:"end"});
+    d+=T(xA1,218,"人终点",{size:11,fill:"#ef4444",anchor:"start"});
+    d+=T((xA0+xA1)/2,233,"人 "+xMan.toFixed(2)+" m →",{size:12,fill:"#ef4444",anchor:"middle",weight:"bold",stroke:"#ffffff"});
+    // 船位移：起点同人起点（船初始左端），终点=当前船左端（箭头画在船身上）
+    var by=316, xB0=x0, xB1=boatLeft;
+    d+=DASH(x0,py+7,x0,by-7,"#94a3b8","3,4",1.1);
+    d+=VEC(xB0,by,xB1,by,"#2563eb","ah-blue",3.4);
+    d+=DOT(xB0,by,4,"#2563eb"); d+=DOT(xB1,by,4,"#2563eb");
+    d+=T(xB0,286,"船起点",{size:11,fill:"#2563eb",anchor:"end"});
+    d+=T(xB1,286,"船终点",{size:11,fill:"#2563eb",anchor:"middle"});
+    d+=T((xB0+xB1)/2,329,"船 "+Math.abs(xBoat).toFixed(2)+" m ←",{size:11.5,fill:"#2563eb",anchor:"middle",weight:"bold",stroke:"#ffffff"});
+    // 相对位移：沿当前船甲板，从相对起点画到人脚
+    d+=VEC(boatLeft+6,273,boatLeft+6+sRel*S,273,"#8b5cf6","ah-purple",2.4);
+    d+=sumBar("人x",xMan,"船x",Math.abs(xBoat),"船长 L",L);
+    d+=phaseBanner("人相对船走了 "+(u*100).toFixed(0)+"%");
+    return {
+      html:d,
+      data:[["人相对船 s相对",sRel.toFixed(2)+" m"],
+            ["人对地位移 x人",xMan.toFixed(2)+" m →"],
+            ["船对地位移 x船",Math.abs(xBoat).toFixed(2)+" m ←"],
+            ["x人+|x船|（=船长 L）",(xMan+Math.abs(xBoat)).toFixed(2)+" m"],
+            ["m·x人",(m*xMan).toFixed(1)],
+            ["M·|x船|",(M*Math.abs(xBoat)).toFixed(1)],
+            ["质心位移","0.00 m"]],
+      live:{sRel:sRel,xMan:xMan,xBoat:xBoat}
+    };
+  }
+},
+
+/* ② 竖直软梯爬升（图1） */
+{
+  key:"ladder", name:"② 竖直软梯", badge:"图1·竖直",
+  desc:"气球下挂一根竖直软梯直到地面，人从地面沿梯向上爬。竖直方向浮力与总重力平衡、合外力为零，质心高度不变：人上升，气球下降。红、蓝箭头直接画在人与气球上，起点为各自初始位置。",
+  T:5,
+  params:{
+    M:{label:"气球质量 M",min:60,max:260,step:10,value:120,unit:"kg"},
+    m:{label:"人质量 m",min:20,max:140,step:5,value:60,unit:"kg"},
+    L:{label:"上爬高度 H",min:3,max:8,step:0.5,value:6,unit:"m"}
+  },
+  formula:"人相对气球上升 h<br>气球下降：y球 = m/(M+m) · h<br>人上升：y人 = M/(M+m) · h<br><b>竖直质心位置不变</b>",
+  note:"前提：气球悬浮静止，浮力恰好平衡系统总重力，竖直合外力为零。若气球加速上升则不再适用。",
+  state:function(t,v){
+    var u=Math.min(1,t/this.T), H=v.L, M=v.M, m=v.m;
+    var yB0=105, ladder=290, SV=ladder/H;
+    var h=u*H;                          // 人相对气球上爬(m)
+    var personY0=yB0+45+ladder;         // 人从地面(梯底)出发
+    var yB=yB0+(m/(M+m))*h*SV;          // 气球中心下降(px)
+    var personY=(yB+45)+(ladder-h*SV);  // 人脚 y(px)
+    var downB=(m/(M+m))*h, upMan=(M/(M+m))*h;
+    var comY=(M*yB0+m*personY0)/(M+m);
+    var d="";
+    d+='<rect x="0" y="0" width="900" height="480" fill="#eaf6ff"/>';
+    d+='<rect x="0" y="440" width="900" height="40" fill="#d7e8cf"/>';
+    d+='<line x1="0" y1="440" x2="900" y2="440" stroke="#9bb98c" stroke-width="2"/>';
+    d+=DASH(160,comY,760,comY,"#16a34a","7,5",1.8);
+    d+=T(760,comY-6,"质心高度（固定）",{size:12,fill:"#16a34a",anchor:"end",weight:"bold"});
+    // 初始气球虚影：球位移矢量起点
+    d+='<ellipse cx="450" cy="'+yB0+'" rx="62" ry="45" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="7,5"/>';
+    // 气球
+    d+='<ellipse cx="450" cy="'+yB+'" rx="62" ry="45" fill="#ef6b6b" stroke="#b93b3b" stroke-width="2"/>';
+    d+='<ellipse cx="432" cy="'+(yB-14)+'" rx="16" ry="10" fill="#ffb3b3" opacity=".7"/>';
+    d+=T(450,yB+8,"气球 M="+M,{size:12,fill:"#fff",anchor:"middle",weight:"bold"});
+    // 软梯（从气球底一直垂到地面），横档随气球一起下移
+    var top=yB+42, bottom=440;
+    d+=DASH(438,top,438,bottom,"#8a5a33","3,3.5",1.8);
+    d+=DASH(462,top,462,bottom,"#8a5a33","3,3.5",1.8);
+    for(var r=0,ry=top+12; ry<bottom; r++,ry+=18){
+      d+='<line x1="438" y1="'+ry+'" x2="462" y2="'+ry+'" stroke="#a9764b" stroke-width="2"/>';
+    }
+    // 初始人虚影：人位移矢量起点
+    d+='<g opacity=".42">'+person(450,personY0,1,"#2f6fb0",0,1.05)+'</g>';
+    d+=person(450,personY,1,"#2f6fb0",t*8,1.05);
+    // 位移箭头：直接画在气球和人的实物上，起点为各自初始位置
+    d+=VEC(450,yB0,450,yB,"#2563eb","ah-blue",3.4);
+    d+=DOT(450,yB0,4,"#2563eb"); d+=DOT(450,yB,4,"#2563eb");
+    d+=T(474,(yB0+yB)/2-4,"球降 "+downB.toFixed(2)+" m ↓",{size:11.5,fill:"#2563eb",weight:"bold",stroke:"#ffffff"});
+    var py0=personY0-20, py1=personY-20;
+    d+=VEC(450,py0,450,py1,"#ef4444","ah-red",3.4);
+    d+=DOT(450,py0,4,"#ef4444"); d+=DOT(450,py1,4,"#ef4444");
+    d+=T(426,(py0+py1)/2+4,"人升 "+upMan.toFixed(2)+" m ↑",{size:11.5,fill:"#ef4444",anchor:"end",weight:"bold",stroke:"#ffffff"});
+    d+='<circle cx="450" cy="'+py0+'" r="12" fill="none" stroke="#ef4444" stroke-width="1.4" stroke-dasharray="4,3"/>';
+    d+=T(472,py0+4,"人起点",{size:11,fill:"#ef4444"});
+    d+=T(472,py1+4,"人终点",{size:11,fill:"#ef4444"});
+    d+=sumBar("人升",upMan,"球降",downB,"船长 H=梯长",H,40,52,300);
+    d+=phaseBanner("相对上爬 h = "+h.toFixed(2)+" m");
+    return {
+      html:d,
+      data:[["人相对球上爬 h",h.toFixed(2)+" m"],
+            ["人对地上升",upMan.toFixed(2)+" m ↑"],
+            ["气球对地下降",downB.toFixed(2)+" m ↓"],
+            ["人升+球降（=梯长 H）",(upMan+downB).toFixed(2)+" m"],
+            ["m·y人",(m*upMan).toFixed(1)],
+            ["M·y球",(M*downB).toFixed(1)],
+            ["质心位移","0.00 m"]],
+      live:{sRel:h,xMan:upMan,xBoat:-downB}
+    };
+  }
+},
+
+/* ③ 斜面滑块（图2）：A 相对 B 水平位移 a，B 对地位移 b */
+{
+  key:"wedge", name:"③ 斜面滑块", badge:"图2·斜面",
+  desc:"物块 A 沿光滑斜面体 B 下滑，地面光滑。水平方向无外力、质心不动：A 相对 B 的水平位移为 a，B 对地位移为 b，则 A 对地位移为 a−b。红、蓝两个位移矢量从同一起点（A 的初始位置）画出，方向相反；两箭头端点间距就是相对位移 a。",
+  T:4,
+  params:{
+    M:{label:"斜面质量 M",min:40,max:260,step:10,value:120,unit:"kg"},
+    m:{label:"物块质量 m",min:20,max:140,step:5,value:60,unit:"kg"},
+    L:{label:"斜面水平长 L",min:2,max:7,step:0.5,value:4,unit:"m"}
+  },
+  formula:"A 相对 B 水平位移 a<br>斜面位移：b = m/(M+m) · a<br>A 对地位移：a−b = M/(M+m) · a<br><b>m·(a−b) = M·b</b>（水平质心不动）",
+  note:"只有水平方向动量守恒；竖直方向受重力与支持力，质心竖直位置会变化。红、蓝箭头共用 A 的初始位置作起点：红箭头指向当前 A，蓝箭头向右画 B 的位移 b，蓝箭头末端用虚线连回斜面，两箭头端点间距即相对位移 a。",
+  state:function(t,v){
+    var u=Math.min(1,t/this.T), L=v.L, M=v.M, m=v.m;
+    var a=u*L;                       // A 相对 B 的水平位移(m) 向左
+    var b=m/(M+m)*a;                 // B 对地位移(m) 向右
+    var aGround=a-b;                 // A 对地位移(m) 向左
+    var B0=250, yTop=280;            // 斜面初始左端、斜面高处的 y
+    var wedgeW=L*S, wedgeH=120;      // 斜面宽(px)、高(px)
+    var Bx=B0+b*S;                   // 斜面当前左端(px)，向右退
+    // 斜边：左端(Bx, yTop+wedgeH) -> 右端(Bx+wedgeW, yTop)。A 从右上滑到左下
+    var fracA=u;                     // 沿斜边从其右上端起算的比例 0->1
+    var ax=Bx+wedgeW*(1-fracA);      // A 的 x（绝对）
+    var ay=yTop+wedgeH*fracA;        // A 的 y（脚部）
+    var comX=B0+(M*(wedgeW/2)+m*wedgeW)/(M+m);
+    var d="";
+    d+=groundGround();
+    // 初始斜面虚线
+    d+='<polygon points="'+B0+','+(yTop+wedgeH)+' '+(B0+wedgeW)+','+(yTop+wedgeH)+' '+(B0+wedgeW)+','+yTop+'" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7,5"/>';
+    // 当前斜面
+    d+='<polygon points="'+Bx+','+(yTop+wedgeH)+' '+(Bx+wedgeW)+','+(yTop+wedgeH)+' '+(Bx+wedgeW)+','+yTop+'" fill="#cbb48f" stroke="#8a6b3d" stroke-width="1.6"/>';
+    d+=T(Bx+wedgeW/2,yTop+wedgeH-14,"B  M="+M+" kg",{size:12,fill:"#5b3a12",anchor:"middle",weight:"bold"});
+    // 初始 A 虚影：红矢量起点
+    var ax0=B0+wedgeW, ay0=yTop;
+    d+='<g opacity=".26"><rect x="'+(ax0-13)+'" y="'+(ay0-30)+'" width="26" height="26" fill="#e07b6b" stroke="#8a3b2f" stroke-width="1.5"/></g>';
+    // 物块 A（方块贴斜面）
+    d+='<rect x="'+(ax-13)+'" y="'+(ay-30)+'" width="26" height="26" fill="#e07b6b" stroke="#8a3b2f" stroke-width="1.5"/>';
+    d+=T(ax,ay-12,"A",{size:12,fill:"#fff",anchor:"middle",weight:"bold"});
+    d+=T(ax,ay-38,"m="+m+"kg",{size:10,fill:"#8a3b2f",anchor:"middle"});
+    d+=comLine(comX,60,330);
+    // 两个位移矢量共用同一起点：A 的初始位置（斜面右上角顶点）
+    var px=ax0, py0=ay0-17, aEndX=ax, aEndY=ay-17;
+    d+=T(px,py0-42,"共同起点",{size:11,fill:"#0e7490",anchor:"middle",weight:"bold"});
+    // A 对地位移（红）：从共同起点沿斜面指向当前 A
+    d+=VEC(px,py0,aEndX,aEndY,"#ef4444","ah-red",3.4);
+    d+=DOT(px,py0,4,"#ef4444"); d+=DOT(aEndX,aEndY,4,"#ef4444");
+    d+=T(aEndX+18,aEndY-4,"A终点",{size:11,fill:"#ef4444",anchor:"start"});
+    d+=T((px+aEndX)/2,(py0+aEndY)/2+6,"a−b="+aGround.toFixed(2)+" m ←",{size:11.5,fill:"#ef4444",anchor:"middle",weight:"bold",stroke:"#ffffff"});
+    // B 对地位移（蓝）：从同一共同起点水平向右画 b，末端虚线连回当前斜面
+    var bEndX=px+b*S;
+    d+=VEC(px,py0,bEndX,py0,"#2563eb","ah-blue",3.4);
+    d+=DOT(bEndX,py0,4,"#2563eb");
+    d+=DASH(bEndX,py0+7,bEndX,yTop,"#94a3b8","3,4",1.1);
+    d+=T(bEndX,py0-30,"B位移",{size:11,fill:"#2563eb",anchor:"middle"});
+    d+=T((px+bEndX)/2,py0-14,"b="+b.toFixed(2)+" m →",{size:11.5,fill:"#2563eb",anchor:"middle",weight:"bold",stroke:"#ffffff"});
+    // 相对位移 a：沿当前斜面从相对起点画到当前 A
+    var relStartX=Bx+wedgeW, relStartY=yTop-17;
+    d+=VEC(relStartX,relStartY,aEndX,aEndY-6,"#8b5cf6","ah-purple",2.4);
+    d+=sumBar("A对地",aGround,"B对地",b,"船长 L=斜面长",L,40,52,300);
+    d+=phaseBanner("A 沿斜面下滑 "+(u*100).toFixed(0)+"%");
+    return {
+      html:d,
+      data:[["A相对B水平位移 a",a.toFixed(2)+" m ←"],
+            ["斜面B对地位移 b",b.toFixed(2)+" m →"],
+            ["A对地位移 a−b",aGround.toFixed(2)+" m ←"],
+            ["(a−b)+b（=斜面长 L）",(aGround+b).toFixed(2)+" m"],
+            ["m·(a−b)",(m*aGround).toFixed(1)],
+            ["M·b",(M*b).toFixed(1)],
+            ["水平质心位移","0.00 m"]],
+      live:{sRel:a,xMan:aGround,xBoat:-b}
+    };
+  }
+},
+
+/* ④ 曲面小球（图3）：球对地位移 x，曲面对地位移 y */
+{
+  key:"curve", name:"④ 曲面小球", badge:"图3·曲面",
+  desc:"小球 m 从光滑曲面体 M 的顶端由静止滑下，地面光滑。水平方向质心不动：曲面向左退 y，球向右走 x，相对水平位移为 x+y。红、蓝两个位移矢量从同一起点（小球的初始位置）画出，方向相反；两箭头端点间距就是相对位移 x+y。",
+  T:4,
+  params:{
+    M:{label:"曲面质量 M",min:40,max:260,step:10,value:120,unit:"kg"},
+    m:{label:"小球质量 m",min:20,max:140,step:5,value:60,unit:"kg"},
+    L:{label:"曲面水平宽 L",min:2,max:7,step:0.5,value:4,unit:"m"}
+  },
+  formula:"球相对曲面水平位移 = x+y，走完恰为曲面宽 L<br>小球对地：x = M/(M+m) · (x+y)<br>曲面对地：y = m/(M+m) · (x+y)<br><b>x + y = L（船长），m·x = M·y</b>",
+  note:"图中 x 为小球对地位移、y 为曲面对地位移。小球沿光滑的 1/4 圆弧滑梯从顶端滑到底端。红、蓝箭头共用小球初始位置作起点：红箭头指向当前球心，蓝箭头向左画曲面的位移 y，蓝箭头末端用虚线连回曲面，两箭头端点间距即相对位移 x+y。",
+  state:function(t,v){
+    var u=Math.min(1,t/this.T), L=v.L, M=v.M, m=v.m;
+    var rel=u*L;                     // 球相对曲面的水平位移(m)
+    var x=M/(M+m)*rel;               // 球对地位移(m) 向右
+    var y=m/(M+m)*rel;               // 曲面对地位移(m) 向左
+    var C0=260, yBase=330, ch=140;   // 曲面初始左端、地面y、曲面高度
+    var wpx=L*S;
+    var Cx=C0-y*S;                   // 曲面当前左端(px)
+    var ballX=C0+x*S;                // 球心 x(px)
+    // 球心沿 1/4 圆弧(滑梯)运动：圆心在右上，弧从左上(t=0)到右下(t=1)
+    var ang=(Math.PI/2)*u;
+    var arcLocalX=wpx*(1-Math.cos(ang));   // 弧上点相对曲面左端的 x
+    var arcLocalY=-ch+ch*Math.sin(ang);    // 弧上点相对地面 yBase 的 y
+    var nx=Math.cos(ang), ny=-Math.sin(ang); // 外法向指向右上（球在滑梯上方）
+    var ballY=yBase+arcLocalY+14*ny;       // 沿外法向移出球半径
+    var d="";
+    d+=water();
+    // 生成 1/4 圆弧折线（圆心在右上方 (左端+w, yBase-ch)，从左上滑到右下）
+    function arcPath(left){
+      var p='M'+left+','+(yBase-ch);
+      for(var k=1;k<=36;k++){
+        var a=(Math.PI/2)*k/36;
+        p+=' L'+(left+wpx*(1-Math.cos(a)))+','+(yBase-ch+ch*Math.sin(a));
+      }
+      return p;
+    }
+    // 初始曲面虚线轮廓
+    d+='<path d="'+arcPath(C0)+' L'+C0+','+yBase+' L'+(C0+wpx)+','+yBase+'" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7,5"/>';
+    // 当前曲面实体：顶边是圆弧，底边贴地
+    d+='<path d="'+arcPath(Cx)+' L'+(Cx+wpx)+','+yBase+' L'+Cx+','+yBase+' Z" fill="#cbb48f" stroke="#8a6b3d" stroke-width="1.6"/>';
+    d+=T(Cx+wpx/2,yBase-4,"M  M="+M+" kg",{size:12,fill:"#5b3a12",anchor:"middle",weight:"bold"});
+    // 初始小球虚影：红矢量起点
+    var ballX0=C0+14, ballY0=yBase-ch;
+    d+='<circle cx="'+ballX0+'" cy="'+ballY0+'" r="14" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5,4"/>';
+    // 小球：用弧上位置确保贴合曲面
+    var ballOnX=Cx+arcLocalX+14*nx;
+    var ballOnY=yBase+arcLocalY+14*ny;
+    d+='<circle cx="'+ballOnX+'" cy="'+ballOnY+'" r="14" fill="#dfe6ee" stroke="#5b6b7f" stroke-width="2"/>';
+    d+=T(ballOnX,ballOnY-24,"m="+m+"kg",{size:10,fill:"#5b6b7f",anchor:"middle"});
+    ballX=ballOnX; // 用实际球心画位移箭头
+    var comX=(M*(C0+wpx/2)+m*C0)/(M+m);
+    d+=comLine(comX,60,330);
+    // 两个位移矢量共用同一起点：小球的初始位置
+    var px=ballX0, py0=ballY0;
+    d+=T(px,py0-40,"共同起点",{size:11,fill:"#0e7490",anchor:"middle",weight:"bold"});
+    // 球对地位移（红）：从共同起点指向当前球心
+    d+=VEC(px,py0,ballX,ballOnY,"#ef4444","ah-red",3.4);
+    d+=DOT(px,py0,4,"#ef4444"); d+=DOT(ballX,ballOnY,4,"#ef4444");
+    d+=T(ballX+22,ballOnY+4,"球终点",{size:11,fill:"#ef4444",anchor:"start"});
+    d+=T((px+ballX)/2,(py0+ballOnY)/2-10,"x="+x.toFixed(2)+" m →",{size:11.5,fill:"#ef4444",anchor:"middle",weight:"bold",stroke:"#ffffff"});
+    // 曲面对地位移（蓝）：从同一共同起点水平向左画 y，末端用虚线连回当前曲面弧
+    var cEndX=px-y*S;
+    d+=VEC(px,py0,cEndX,py0,"#2563eb","ah-blue",3.4);
+    d+=DOT(cEndX,py0,4,"#2563eb");
+    var arcYAtEnd=yBase-ch+ch*Math.sqrt(Math.max(0,1-Math.pow(1-14/wpx,2)));
+    d+=DASH(cEndX,py0+7,cEndX,arcYAtEnd,"#94a3b8","3,4",1.1);
+    d+=T(cEndX,py0-12,"曲面位移",{size:11,fill:"#2563eb",anchor:"middle"});
+    d+=T((px+cEndX)/2,py0+18,"y="+y.toFixed(2)+" m ←",{size:11.5,fill:"#2563eb",anchor:"middle",weight:"bold",stroke:"#ffffff"});
+    d+=sumBar("球x",x,"曲y",y,"船长 L=曲面宽",L,40,52,300);
+    d+=phaseBanner("球沿滑梯下滑 "+(u*100).toFixed(0)+"%");
+    return {
+      html:d,
+      data:[["球相对曲面水平位移",rel.toFixed(2)+" m"],
+            ["球对地位移 x",x.toFixed(2)+" m →"],
+            ["曲面对地位移 y",y.toFixed(2)+" m ←"],
+            ["x + y（=船长 L）",(x+y).toFixed(2)+" m"],
+            ["m·x",(m*x).toFixed(1)],
+            ["M·y",(M*y).toFixed(1)]],
+      live:{sRel:rel,xMan:x,xBoat:-y}
+    };
+  }
+},
+
+/* ⑤ 车上摆球（图4）：摆球摆动，小车反向移动 */
+{
+  key:"pendulum", name:"⑤ 车上摆球", badge:"图4·摆球",
+  desc:"小车上立杆用长绳悬挂摆球，摆球从右侧水平位置由静止释放。地面光滑，水平无外力：系统质心不动、水平动量守恒。摆角由能量守恒实时算出——两端摆得慢、最低点摆得快，真实往复。红、蓝箭头直接画在摆球和小车上，起点为各自初始位置；球水平分量与车位移之和在最低点恰为绳长。",
+  T:8,
+  params:{
+    M:{label:"车质量 M",min:40,max:260,step:10,value:120,unit:"kg"},
+    m:{label:"摆球质量 m",min:10,max:100,step:5,value:40,unit:"kg"},
+    L:{label:"绳长 l",min:2,max:5,step:0.5,value:3.5,unit:"m"}
+  },
+  formula:"球相对车悬点水平位移：Δ = l·(sinθ − sinθ₀)<br>车位移：X = −m/(M+m) · Δ　球位移：x = M/(M+m) · Δ<br><b>|x|+|X| = |Δ|，最低点处 = l（船长）</b>",
+  note:"摆球从右侧水平位置(θ₀=+90°)静止释放，摆到左侧水平再返回；θ(t) 由能量守恒数值积分得到，符合真实单摆节奏。以释放点为位移起点，摆到最低点时球相对车水平移动 l，球与车对地位移大小之和恰为绳长 l。紫色虚线标出绳长。",
+  getT:function(v){ return pendTable(v.M,v.m,v.L,10).T; },
+  state:function(t,v){
+    var M=v.M, m=v.m, l=v.L, g=10;
+    var tab=pendTable(M,m,l,g);
+    var tq=Math.min(t,tab.T);
+    var th=pendTheta(tab,tq);          // 当前摆角(rad)，由物理积分给出
+    var theta0=Math.PI/2;
+    var drel=l*(Math.sin(th)-Math.sin(theta0)); // 球相对车悬点的水平位移变化(m)
+    var X=-m/(M+m)*drel;               // 车对地位移(m)
+    var xball=M/(M+m)*drel;            // 球对地位移(m)
+    var carW=210, carH=54, wheelR=15;
+    var carX0=300, yDeck=372;          // 车初始左端、车面 y
+    var carX=carX0+X*S;
+    var poleX=carX+carW*0.78;          // 悬点在车右端上方(横梁右伸)，避开摆球
+    var pivotY=115, lp=l*S;            // 绳长与水平同比例：l 米 = l*S px
+    var ballX=poleX+l*Math.sin(th)*S;
+    var ballY=pivotY+lp*Math.cos(th);
+    var comX=(M*(carX0+carW/2)+m*(carX0+carW*0.78+l*S))/(M+m);
+    var d="";
+    var ballStart=carX0+carW*0.78+l*S;
+    d+=groundGround();
+    d+='<rect x="'+carX0+'" y="'+yDeck+'" width="'+carW+'" height="'+carH+'" rx="4" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7,5"/>';
+    // 初始球虚影：球位移矢量起点
+    d+='<circle cx="'+ballStart+'" cy="'+pivotY+'" r="17" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6,5"/>';
+    d+='<rect x="'+carX+'" y="'+yDeck+'" width="'+carW+'" height="'+carH+'" rx="4" fill="#8aa4bd" stroke="#4a637c" stroke-width="1.6"/>';
+    d+=T(carX+carW/2,yDeck+carH+34,"M="+M+" kg",{size:12,fill:"#475569",anchor:"middle",weight:"bold"});
+    var wr=yDeck+carH+2;
+    [carX+36,carX+carW-36].forEach(function(cx){
+      d+='<circle cx="'+cx+'" cy="'+wr+'" r="'+wheelR+'" fill="#475569" stroke="#1e293b" stroke-width="2"/>';
+      d+='<circle cx="'+cx+'" cy="'+wr+'" r="4" fill="#e2e8f0"/>';
+    });
+    // 立杆 + 摆绳
+    // 立柱在车中部偏右，横梁向右伸到悬点
+    var postX=carX+carW*0.25;
+    d+='<rect x="'+(postX-7)+'" y="'+pivotY+'" width="14" height="'+(yDeck-pivotY)+'" fill="#64748b"/>';
+    d+='<line x1="'+postX+'" y1="'+(pivotY+12)+'" x2="'+poleX+'" y2="'+pivotY+'" stroke="#64748b" stroke-width="8" stroke-linecap="round"/>';
+    d+='<circle cx="'+poleX+'" cy="'+pivotY+'" r="4" fill="#334155"/>';
+    d+='<line x1="'+poleX+'" y1="'+pivotY+'" x2="'+ballX+'" y2="'+ballY+'" stroke="#8a5a33" stroke-width="2.8"/>';
+    d+='<circle cx="'+ballX+'" cy="'+ballY+'" r="17" fill="#dfe6ee" stroke="#5b6b7f" stroke-width="2"/>';
+    d+=T(ballX,ballY-24,"m="+m+"kg",{size:10,fill:"#5b6b7f",anchor:"middle"});
+    // 绳长水平虚线：上移 28px，避免与球水平位移箭头重叠
+    var ropeEnd=poleX+l*S, ropeY=pivotY-28;
+    d+=DASH(poleX,ropeY,ropeEnd,ropeY,"#8b5cf6","4,4",1.4);
+    d+=DASH(poleX,ropeY,poleX,pivotY,"#8b5cf6","3,4",1.2);
+    d+=DASH(ropeEnd,ropeY,ropeEnd,pivotY,"#8b5cf6","3,4",1.2);
+    d+=T((poleX+ropeEnd)/2,ropeY-10,"绳长 l = "+l.toFixed(1)+" m",{size:11,fill:"#8b5cf6",anchor:"middle",weight:"bold"});
+    d+=comLine(comX,60,330);
+    // 车位移：起点=初始车中心，终点=当前车中心（箭头画在车体里）
+    var yCar=yDeck+20;
+    d+=VEC(carX0+carW/2,yCar,carX+carW/2,yCar,"#2563eb","ah-blue",3.2);
+    d+=DOT(carX0+carW/2,yCar,4,"#2563eb"); d+=DOT(carX+carW/2,yCar,4,"#2563eb");
+    d+=T(carX0+carW/2,yCar-10,"车起点",{size:11,fill:"#2563eb",anchor:"middle"});
+    d+=T(carX+carW/2,yCar-10,"车终点",{size:11,fill:"#2563eb",anchor:"middle"});
+    d+=T((carX0+carX)/2+carW/2,yCar+16,"X="+Math.abs(X).toFixed(2)+" m →",{size:11.5,fill:"#2563eb",anchor:"middle",weight:"bold",stroke:"#ffffff"});
+    // 球位移矢量：起点=初始球心，终点=当前球心（箭头画在摆球上）
+    d+=VEC(ballStart,pivotY,ballX,ballY,"#ef4444","ah-red",3.4);
+    d+=DOT(ballStart,pivotY,4,"#ef4444"); d+=DOT(ballX,ballY,4,"#ef4444");
+    d+=T(ballStart,pivotY-14,"球起点",{size:11,fill:"#ef4444",anchor:"middle"});
+    d+=T(ballX+22,ballY+4,"球终点",{size:11,fill:"#ef4444"});
+    // 球水平分量：从初始球心水平量到当前球心的投影，便于读出 x + X = l
+    d+=DASH(ballX,pivotY,ballX,ballY,"#ef4444","3,4",1.2);
+    d+=VEC(ballStart,pivotY,ballX,pivotY,"#ef4444","ah-red",2.2);
+    d+=T((ballStart+ballX)/2,pivotY+14,"水平 x="+Math.abs(xball).toFixed(2)+" m",{size:11,fill:"#ef4444",anchor:"middle",weight:"bold",stroke:"#ffffff"});
+    d+=sumBar("球x",Math.abs(xball),"车X",Math.abs(X),"船长 l=绳长",l,40,52,300);
+    var deg=Math.round(th*180/Math.PI);
+    d+=phaseBanner("摆角 θ = "+deg+"°（能量守恒）");
+    return {
+      html:d,
+      data:[["当前摆角 θ",deg+"°"],
+            ["球相对车水平位移 Δ",drel.toFixed(2)+" m"],
+            ["车对地位移 X",Math.abs(X).toFixed(2)+" m →"],
+            ["球对地位移 x",Math.abs(xball).toFixed(2)+" m ←"],
+            ["|x| + |X|（=绳长 l）",(Math.abs(xball)+Math.abs(X)).toFixed(2)+" m"],
+            ["m·|x|",(m*Math.abs(xball)).toFixed(1)],
+            ["M·|X|",(M*Math.abs(X)).toFixed(1)]],
+      live:{sRel:drel,xMan:xball,xBoat:X}
+    };
+  }
+}
+];
+
+function modelT(md){ return md.getT?md.getT(vals):md.T; }
+
+/* ===================== 初始化与控制 ===================== */
+var stage=document.getElementById("stage");
+var tabs=document.getElementById("tabs");
+var sliders=document.getElementById("sliders");
+var titleEl=document.getElementById("mTitle");
+var descEl=document.getElementById("mDesc");
+var dataEl=document.getElementById("dataTable");
+var formulaEl=document.getElementById("formula");
+var noteEl=document.getElementById("note");
+var seek=document.getElementById("seek");
+var tRead=document.getElementById("tRead");
+var btnPlay=document.getElementById("btnPlay");
+var speedEl=document.getElementById("speed");
+
+var cur=0, t=0, playing=true, speed=1, last=0, vals={};
+
+MODELS.forEach(function(md,i){
+  var b=document.createElement("button");
+  b.className="tab"+(i===0?" on":"");
+  b.textContent=md.name;
+  b.onclick=function(){ cur=i; t=0; playing=true; buildPanel(); syncTabs(); };
+  tabs.appendChild(b);
+});
+function syncTabs(){
+  Array.prototype.forEach.call(tabs.children,function(b,i){ b.className="tab"+(i===cur?" on":""); });
+}
+function buildPanel(){
+  var md=MODELS[cur];
+  vals={};
+  sliders.innerHTML="";
+  Object.keys(md.params).forEach(function(k){
+    var p=md.params[k]; vals[k]=p.value;
+    var lab=document.createElement("label"); lab.textContent=p.label+"（"+p.unit+"）";
+    var row=document.createElement("div"); row.className="row";
+    var inp=document.createElement("input");
+    inp.type="range"; inp.min=p.min; inp.max=p.max; inp.step=p.step; inp.value=p.value;
+    var val=document.createElement("span"); val.className="val"; val.textContent=p.value+" "+p.unit;
+    inp.oninput=function(){ vals[k]=parseFloat(inp.value); val.textContent=inp.value+" "+p.unit; };
+    row.appendChild(inp); row.appendChild(val);
+    sliders.appendChild(lab); sliders.appendChild(row);
+  });
+  titleEl.innerHTML=md.name+'<span class="badge">'+md.badge+'</span>';
+  descEl.textContent=md.desc;
+  formulaEl.innerHTML=md.formula;
+  noteEl.textContent=md.note;
+}
+
+function draw(){
+  var md=MODELS[cur];
+  var r=md.state(t,vals);
+  stage.innerHTML=r.html;
+  var rows="";
+  r.data.forEach(function(p){ rows+="<tr><td>"+p[0]+"</td><td>"+p[1]+"</td></tr>"; });
+  dataEl.innerHTML=rows;
+  seek.max=modelT(md).toFixed(1);
+  seek.value=t.toFixed(2);
+  tRead.textContent=t.toFixed(1)+"s";
+}
+
+function frame(ts){
+  if(!last) last=ts;
+  var dt=Math.min(0.05,(ts-last)/1000)*speed; last=ts;
+  if(playing){
+    t+=dt;
+    var T=modelT(MODELS[cur]);
+    if(t>=T){ t=T; playing=false; btnPlay.textContent="▶ 播放"; }
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+btnPlay.onclick=function(){
+  var T=modelT(MODELS[cur]);
+  if(!playing && t>=T) t=0;
+  playing=!playing;
+  btnPlay.textContent=playing?"⏸ 暂停":"▶ 播放";
+};
+document.getElementById("btnReset").onclick=function(){
+  t=0; playing=true; btnPlay.textContent="⏸ 暂停";
+};
+seek.oninput=function(){
+  t=parseFloat(seek.value); playing=false; btnPlay.textContent="▶ 播放";
+};
+speedEl.onchange=function(){ speed=parseFloat(speedEl.value); };
+
+/* 支持 URL 指定起始时刻与暂停，便于截图验证 */
+var params=new URLSearchParams(location.search);
+var qT=parseFloat(params.get("t"));
+if(!isNaN(qT)) t=qT;
+if(params.get("pause")==="1"){ playing=false; btnPlay.textContent="▶ 播放"; }
+var qm=parseInt(params.get("m"),10);
+if(!isNaN(qm)&&qm>=0&&qm<MODELS.length) cur=qm;
+
+buildPanel();
+syncTabs();
+draw();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
