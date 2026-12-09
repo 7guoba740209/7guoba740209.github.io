@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>卡车-行人临界状态俯视模拟</title>
+<style>
+  body{font-family:"Microsoft YaHei",sans-serif;background:#f4f6f8;color:#222;margin:0;padding:20px;}
+  .wrap{max-width:760px;margin:0 auto;}
+  h1{font-size:19px;}
+  .card{background:#fff;border-radius:8px;padding:14px 16px;margin:10px 0;box-shadow:0 1px 3px rgba(0,0,0,.08);}
+  button{font-size:14px;padding:8px 16px;margin-right:8px;border:1px solid #b8c2cc;border-radius:6px;background:#fff;cursor:pointer;}
+  button:hover{background:#eef3fb;}
+  button.primary{background:#c0392b;color:#fff;border-color:#c0392b;}
+  canvas{display:block;background:#eef1e9;border:1px solid #ccd;border-radius:6px;}
+  .formula{font-size:14px;line-height:1.9;}
+  .hl{color:#c0392b;font-weight:bold;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>卡车—行人过街 · 俯视临界状态模拟（第2问）</h1>
+
+<div class="card">
+<button class="primary" onclick="startSim('A')">临界状态A：v<sub>行</sub> = 4 m/s（行人抢先穿过车道）</button>
+<button onclick="startSim('B')">临界状态B：v<sub>行</sub> = 2.4 m/s（行人让卡车先行）</button>
+<button onclick="togglePause()">暂停/继续</button>
+<button onclick="startSim(cur)">重播</button>
+</div>
+
+<div class="card">
+<canvas id="cv" width="720" height="300"></canvas>
+</div>
+
+<div class="card formula">
+<b>题设数据：</b>车长 l = 7.5 m，车宽 d = 2.4 m，车速 v₀ = 20 m/s，反应时间 t = 1 s，刹车 a = 5 m/s²，车头距 A 点 x = 50 m，行人距 A 点 s = 9.6 m<br>
+<b>几何关系（关键）：</b>A 点在卡车车道<b>靠近行人一侧的边缘</b>——行人走到 A 点才算<b>进入</b>危险区，还需继续走过卡车宽度 d = 2.4 m 才脱离危险（完全走出车道共需 9.6 + 2.4 = 12 m）<br>
+<b>卡车时间窗（A 点被车身占据的时段）：</b>车头到 A 点 t = 3 s，车尾离开 A 点 t = 4 s → 窗口 <span class="hl">[3 s, 4 s]</span><br>
+<b>临界A：</b>行人走出危险区 t₂ = 12/v = 3 s = 窗口起点 → v = <span class="hl">4 m/s</span>（再慢就被撞）<br>
+<b>临界B：</b>行人进入危险区 t₁ = 9.6/v = 4 s = 窗口终点 → v = <span class="hl">2.4 m/s</span>（再快就被撞）<br>
+<b>结论：</b>v ≥ 4 m/s 或 v ≤ 2.4 m/s 时安全，2.4 &lt; v &lt; 4 m/s 时被撞。
+</div>
+
+<script>
+var cv = document.getElementById('cv');
+var ctx = cv.getContext('2d');
+var PM = 10;
+var X0 = -55, X1 = 12, Y0 = -8, Y1 = 14;
+var OX = 40, OY = 8;
+
+function sx(x){ return OX + (x - X0) * PM; }
+function sy(y){ return OY + (Y1 - y) * PM; }
+
+var cur = 'A';
+var t = 0, playing = false, vp = 4.0, critT = 3;
+var frozen = false, freezeStart = 0, lastTs = null;
+var TMAX = 6.2;
+
+function truckFront(tt){
+  if (tt <= 1) return -50 + 20 * tt;
+  var dt = tt - 1;
+  var x = -30 + 20 * dt - 2.5 * dt * dt;
+  return Math.min(x, 10);
+}
+function truckV(tt){
+  if (tt <= 1) return 20;
+  if (tt >= 5) return 0;
+  return 20 - 5 * (tt - 1);
+}
+function pedY(tt){ return 9.6 - vp * tt; }
+
+function startSim(s){
+  cur = s;
+  if (s === 'A'){ vp = 4.0; critT = 3; } else { vp = 2.4; critT = 4; }
+  t = 0; frozen = false; playing = true; lastTs = null;
+}
+function togglePause(){ playing = !playing; lastTs = null; }
+
+function draw(){
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  // 近侧地面（行人来向，y > 0）与远侧地面（y < -2.4）
+  ctx.fillStyle = '#dfe7d9';
+  ctx.fillRect(sx(X0), sy(Y1), (X1 - X0) * PM, (Y1 - 0) * PM);
+  ctx.fillRect(sx(X0), sy(-2.4), (X1 - X0) * PM, (-2.4 - Y0) * PM);
+
+  // 卡车车道 = 危险区（y∈[-2.4, 0]，宽 d = 2.4 m，A 点为其近侧边缘）
+  ctx.fillStyle = 'rgba(192,57,43,0.10)';
+  ctx.fillRect(sx(X0), sy(0), (X1 - X0) * PM, 2.4 * PM);
+  ctx.strokeStyle = 'rgba(192,57,43,0.45)';
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(sx(X0), sy(0)); ctx.lineTo(sx(X1), sy(0));
+  ctx.moveTo(sx(X0), sy(-2.4)); ctx.lineTo(sx(X1), sy(-2.4));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#c0392b';
+  ctx.font = '12px "Microsoft YaHei"';
+  ctx.fillText('危险区：卡车车道，宽 d = 2.4 m（行人走过才算安全）', sx(X0) + 6, sy(-1.2) + 4);
+
+  // 斑马线（行人来向一侧的横道）
+  ctx.fillStyle = '#f7f7f7';
+  for (var yy = 0.8; yy < 12; yy += 1.8){
+    ctx.fillRect(sx(-2.2), sy(yy + 1.4), 4.4 * PM, 1.4 * PM);
+  }
+
+  // 行人行走线（x = 0，过 A 点穿过车道）
+  ctx.strokeStyle = '#2b5fad';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(sx(0), sy(9.6)); ctx.lineTo(sx(0), sy(-4));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // A 点（车道近侧边缘）
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath();
+  ctx.arc(sx(0), sy(0), 5, 0, 6.283);
+  ctx.fill();
+  ctx.font = '13px "Microsoft YaHei"';
+  ctx.fillText('A（车道边缘，进入危险区的起点）', sx(0) + 8, sy(0) + 4);
+
+  // 行人起点标记
+  ctx.fillStyle = '#7a94c0';
+  ctx.font = '12px "Microsoft YaHei"';
+  ctx.fillText('行人起点 (距A点 9.6 m)', sx(0) - 120, sy(9.6) - 8);
+
+  // 卡车（长7.5 宽2.4，位于车道带 y∈[-2.4, 0]）
+  var xf = truckFront(t);
+  var xInZone = (xf >= 0 && xf <= 7.5);
+  ctx.fillStyle = xInZone && frozen ? '#c0392b' : '#4a5560';
+  ctx.fillRect(sx(xf - 7.5), sy(0), 7.5 * PM, 2.4 * PM);
+  ctx.strokeStyle = '#2c333a';
+  ctx.strokeRect(sx(xf - 7.5), sy(0), 7.5 * PM, 2.4 * PM);
+  // 车头挡风玻璃
+  ctx.fillStyle = '#cfd8e0';
+  ctx.fillRect(sx(xf - 1.2), sy(-0.2), 1.0 * PM, 2.0 * PM);
+  ctx.fillStyle = '#2c333a';
+  ctx.font = '13px "Microsoft YaHei"';
+  ctx.fillText('卡车 7.5×2.4 m', sx(xf - 7.5), sy(-2.4) + 16);
+
+  // 行人
+  var py = Math.max(pedY(t), -6);
+  ctx.fillStyle = '#2b5fad';
+  ctx.beginPath();
+  ctx.arc(sx(0), sy(py), 7, 0, 6.283);
+  ctx.fill();
+  ctx.fillStyle = '#1a3f7a';
+  ctx.fillText('行人 v=' + vp.toFixed(1) + ' m/s', sx(0) - 130, sy(py) - 10);
+
+  // x 方向刻度
+  ctx.fillStyle = '#666';
+  ctx.font = '11px "Microsoft YaHei"';
+  for (var gx = -50; gx <= 10; gx += 10){
+    ctx.fillText(gx + 'm', sx(gx) - 10, sy(Y0) + 14);
+  }
+  ctx.fillText('50 m（车头到A点）', sx(-50) - 40, sy(Y1) + 16);
+
+  // HUD
+  ctx.fillStyle = '#222';
+  ctx.font = 'bold 15px "Microsoft YaHei"';
+  var sceneTxt = cur === 'A'
+    ? '临界A（v=4 m/s）：行人恰好在车头抵达 A 点瞬间走出车道'
+    : '临界B（v=2.4 m/s）：行人恰好在车尾离开 A 点瞬间走到 A 点';
+  ctx.fillText(sceneTxt, 10, 20);
+  ctx.font = '14px "Microsoft YaHei"';
+  var hud = 't = ' + t.toFixed(2) + ' s    车头 x = ' + xf.toFixed(1) + ' m    车速 = ' + truckV(t).toFixed(1) + ' m/s    行人 y = ' + pedY(t).toFixed(2) + ' m（y=0 为A点，y=-2.4 出车道）';
+  ctx.fillText(hud, 10, 44);
+  ctx.fillStyle = xInZone ? '#c0392b' : '#1e8449';
+  ctx.fillText(xInZone ? 'A 点处于卡车车身范围内（危险窗口 3~4 s）' : 'A 点不在卡车车身范围内（安全）', 10, 66);
+
+  // 初始提示
+  if (t === 0 && !playing && !frozen){
+    ctx.fillStyle = '#555';
+    ctx.font = 'bold 16px "Microsoft YaHei"';
+    ctx.fillText('点击上方按钮选择临界状态，开始播放动画', 200, sy(Y0) + 40);
+  }
+
+  // 临界时刻冻结提示
+  if (frozen){
+    var blink = Math.floor((performance.now() - freezeStart) / 300) % 2 === 0;
+    if (blink){
+      ctx.fillStyle = 'rgba(192,57,43,0.15)';
+      ctx.fillRect(sx(xf - 7.5) - 6, sy(0) - 6, 7.5 * PM + 12, 2.4 * PM + 12);
+    }
+    ctx.fillStyle = '#c0392b';
+    ctx.font = 'bold 16px "Microsoft YaHei"';
+    var msg = cur === 'A'
+      ? '★ 临界瞬间 t=3s：行人恰好走出车道（走完 9.6+2.4=12 m），车头恰好抵达 A 点'
+      : '★ 临界瞬间 t=4s：行人恰好走到 A 点（刚要进入车道），车尾恰好离开 A 点';
+    ctx.fillText(msg, 10, sy(Y0) + 40);
+  }
+}
+
+function frame(ts){
+  if (lastTs === null) lastTs = ts;
+  var dtReal = (ts - lastTs) / 1000;
+  lastTs = ts;
+
+  if (playing){
+    if (!frozen){
+      t += dtReal * 0.85;
+      if (t >= critT){
+        t = critT;
+        frozen = true;
+        freezeStart = ts;
+      }
+      if (t >= TMAX){ t = TMAX; playing = false; }
+    } else {
+      if (ts - freezeStart > 2600){
+        frozen = false;
+      }
+    }
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</div>
+</body>
+</html>
