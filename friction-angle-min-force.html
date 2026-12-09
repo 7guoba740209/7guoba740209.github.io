@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>水平面摩擦角：求拉力最小值</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Microsoft YaHei", "SimHei", sans-serif; background: #f4f8fb; color: #1f2937; display: flex; height: 100vh; overflow: hidden; }
+#panel { width: 320px; min-width: 300px; background: #fff; border-right: 1px solid #dbeafe; padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+#panel h1 { font-size: 17px; color: #0f4c81; line-height: 1.4; }
+#panel h2 { font-size: 14px; color: #334155; margin-top: 6px; }
+.group { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+.group label { display: flex; justify-content: space-between; font-size: 13px; color: #475569; margin-bottom: 6px; }
+.group input[type=range] { width: 100%; accent-color: #2563eb; }
+.mode-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.mode-row button { flex: 1; min-width: 80px; font-size: 13px; padding: 8px 0; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; }
+.mode-row button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+.ctrl-row { display: flex; gap: 8px; }
+.ctrl-row button { flex: 1; font-size: 13px; padding: 7px 0; border: 1px solid #94a3b8; background: #fff; border-radius: 6px; cursor: pointer; }
+.formula { font-size: 13px; line-height: 1.7; color: #1e293b; background: #eff6ff; padding: 10px; border-radius: 6px; border-left: 3px solid #2563eb; }
+.formula .katex { font-style: italic; }
+.data { font-size: 12px; color: #334155; }
+.data b { color: #0f4c81; }
+#stage { flex: 1; display: flex; align-items: center; justify-content: center; background: #e6f0fa; position: relative; }
+svg { width: 100%; height: 100%; max-width: 900px; max-height: 680px; background: #fff; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
+.legend { position: absolute; top: 14px; right: 18px; background: rgba(255,255,255,0.95); border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 14px; font-size: 12px; line-height: 1.8; }
+.legend span { display: inline-block; width: 22px; height: 3px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>水平面摩擦角应用</h1>
+  <p style="font-size:13px;color:#475569;">物体在F作用下向右匀速，求F的最小值。</p>
+  <div class="group">
+    <label>动摩擦因数 μ = <b id="muVal">0.50</b></label>
+    <input type="range" id="mu" min="0.10" max="1.00" step="0.01" value="0.50">
+    <label style="margin-top:8px">重力 mg = <b id="mgVal">10.0 N</b></label>
+    <input type="range" id="mg" min="2" max="30" step="1" value="10">
+  </div>
+  <div class="group">
+    <label>拉力方向角 α = <b id="alphaVal">30°</b></label>
+    <input type="range" id="alpha" min="0" max="90" step="0.5" value="30">
+    <div class="ctrl-row" style="margin-top:8px">
+      <button id="playBtn">播放扫描</button>
+      <button id="resetBtn">复位</button>
+    </div>
+  </div>
+  <div class="group">
+    <h2>展示模式</h2>
+    <div class="mode-row">
+      <button class="mode active" data-mode="1">方法一：摩擦角</button>
+      <button class="mode" data-mode="2">方法二：正交分解</button>
+    </div>
+  </div>
+  <div class="formula" id="formulaBox"></div>
+  <div class="data" id="dataBox"></div>
+</div>
+<div id="stage">
+  <svg id="svg" viewBox="0 0 720 520" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <marker id="arr-red" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,9 3.5,0 7" fill="#dc2626"/></marker>
+      <marker id="arr-blue" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,9 3.5,0 7" fill="#2563eb"/></marker>
+      <marker id="arr-purple" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,9 3.5,0 7" fill="#7c3aed"/></marker>
+      <marker id="arr-orange" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,9 3.5,0 7" fill="#ea580c"/></marker>
+      <marker id="arr-green" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,9 3.5,0 7" fill="#16a34a"/></marker>
+    </defs>
+    <g id="scene"></g>
+  </svg>
+  <div class="legend" id="legend"></div>
+</div>
+<script>
+window.onerror = function(m,s,l,c){ document.title = 'ERR:'+m+'@L'+l; };
+const svg = document.getElementById('svg');
+const scene = document.getElementById('scene');
+const muIn = document.getElementById('mu');
+const mgIn = document.getElementById('mg');
+const alphaIn = document.getElementById('alpha');
+const muVal = document.getElementById('muVal');
+const mgVal = document.getElementById('mgVal');
+const alphaVal = document.getElementById('alphaVal');
+const formulaBox = document.getElementById('formulaBox');
+const dataBox = document.getElementById('dataBox');
+const legend = document.getElementById('legend');
+const playBtn = document.getElementById('playBtn');
+const resetBtn = document.getElementById('resetBtn');
+const modeBtns = document.querySelectorAll('.mode');
+
+let mu = parseFloat(muIn.value), mg = parseFloat(mgIn.value), alphaDeg = parseFloat(alphaIn.value);
+let mode = 1;
+let playing = false, raf = null, t0 = 0;
+
+// URL参数：?mode=2 可直接切换到方法二截图
+(function(){
+  const p = new URLSearchParams(location.search);
+  if(p.has('mode')) mode = Math.max(1, Math.min(2, parseInt(p.get('mode'))));
+  if(p.has('mu')){ mu = parseFloat(p.get('mu')); muIn.value = mu; }
+  if(p.has('mg')){ mg = parseFloat(p.get('mg')); mgIn.value = mg; }
+  if(p.has('alpha')){ alphaDeg = parseFloat(p.get('alpha')); alphaIn.value = alphaDeg; }
+})();
+
+function rad(d){ return d*Math.PI/180; }
+function deg(r){ return r*180/Math.PI; }
+function setAttrs(el, o){ for(let k in o) el.setAttribute(k, o[k]); }
+function create(tag, o, parent){ const el = document.createElementNS('http://www.w3.org/2000/svg', tag); if(o) setAttrs(el, o); if(parent) parent.appendChild(el); return el; }
+
+function arrLine(x1,y1,x2,y2,color,label,opts={}){
+  const g = create('g', {}, scene);
+  const lid = 'arr-'+color;
+  const line = create('line', {x1,y1,x2,y2,stroke:opts.stroke||color, 'stroke-width':opts.width||3, 'marker-end':'url(#'+lid+')'}, g);
+  if(label){
+    const mx = (x1+x2)/2, my = (y1+y2)/2;
+    const dx = x2-x1, dy = y2-y1, L = Math.hypot(dx,dy);
+    const ux = dx/L, uy = dy/L;
+    const lx = mx + uy*14 - ux*8, ly = my - ux*14 - uy*8;
+    const txt = create('text', {x:lx, y:ly, fill:color, 'font-size':15, 'font-weight':'bold', 'font-style':'italic'}, g);
+    txt.textContent = label;
+  }
+}
+
+function angleArc(cx,cy,r,start,end,color,label){
+  const g = create('g', {}, scene);
+  let d = `M ${cx+r*Math.cos(start)} ${cy-r*Math.sin(start)} A ${r} ${r} 0 0 0 ${cx+r*Math.cos(end)} ${cy-r*Math.sin(end)}`;
+  if(end<start) d = `M ${cx+r*Math.cos(start)} ${cy-r*Math.sin(start)} A ${r} ${r} 0 0 1 ${cx+r*Math.cos(end)} ${cy-r*Math.sin(end)}`;
+  create('path', {d, fill:'none', stroke:color, 'stroke-width':1.5}, g);
+  if(label){
+    const mid = (start+end)/2;
+    const tx = cx+(r+18)*Math.cos(mid), ty = cy-(r+18)*Math.sin(mid);
+    const txt = create('text', {x:tx, y:ty, fill:color, 'font-size':13, 'text-anchor':'middle'}, g);
+    txt.textContent = label;
+  }
+}
+
+function dot(x,y,color='black'){ create('circle', {cx:x, cy:y, r:3.5, fill:color}, scene); }
+
+function drawMode1(){
+  const theta = Math.atan(mu);
+  const alpha = rad(alphaDeg);
+  const sinT = Math.sin(theta), cosT = Math.cos(theta);
+  const denom = mu*Math.sin(alpha)+Math.cos(alpha);
+  const F = denom>1e-9 ? mu*mg/denom : 1e6;
+  const N = mg - F*Math.sin(alpha);
+  const f = mu*N;
+  const R = Math.sqrt(N*N+f*f);
+  const thetaDeg = deg(theta);
+  const alphaBest = 90 - thetaDeg;
+  const Fmin = mg*sinT;
+  const isMin = Math.abs(alphaDeg - alphaBest) < 1.5;
+
+  // ground + block
+  create('line', {x1:60,y1:380,x2:460,y2:380,stroke:'#334155','stroke-width':2}, scene);
+  for(let x=60;x<=460;x+=40) create('line', {x1:x,y1:380,x2:x-10,y2:395,stroke:'#334155','stroke-width':1.5}, scene);
+  create('rect', {x:210,y:340,width:60,height:40,fill:'#bfdbfe',stroke:'#2563eb','stroke-width':2}, scene);
+  const cx = 240, cy = 340;
+
+  // gravity mg
+  const scale = 5; // px per N
+  const gx = 0, gy = scale*mg;
+  arrLine(cx, cy, cx, cy+gy, '#dc2626', 'mg', {width:4});
+  dot(cx,cy+gy,'#dc2626');
+
+  // resultant R fixed direction theta left of vertical upward
+  const Rx = -R*scale*sinT, Ry = -R*scale*cosT;
+  arrLine(cx, cy, cx+Rx, cy+Ry, '#7c3aed', '', {width:4});
+
+  // F
+  const Fx = F*scale*Math.cos(alpha), Fy = -F*scale*Math.sin(alpha);
+  arrLine(cx, cy, cx+Fx, cy+Fy, '#ea580c', '', {width: isMin?5:3.5, stroke:isMin?'#c2410c':'#ea580c'});
+
+  // theta arc
+  angleArc(cx, cy, 35, Math.PI/2, Math.PI/2+theta, '#7c3aed', 'θ');
+  // alpha arc
+  angleArc(cx, cy, 55, -alpha, 0, '#ea580c', 'α');
+
+  // right force triangle (closed), larger scale for visibility
+  const scT = 9;
+  const tx = 580, ty = 190;
+  const tgy = scT*mg;
+  arrLine(tx, ty, tx, ty+tgy, '#dc2626', 'mg', {width:3.5});
+  const trx = -R*scT*sinT, try_ = -R*scT*cosT;
+  arrLine(tx, ty+tgy, tx+trx, ty+tgy+try_, '#7c3aed', '', {width:3.5});
+  arrLine(tx+trx, ty+tgy+try_, tx, ty, '#ea580c', '', {width: isMin?5:3.5, stroke:isMin?'#c2410c':'#ea580c'});
+
+  if(isMin){
+    create('text', {x:560, y:330, fill:'#c2410c', 'font-size':14, 'font-weight':'bold', 'text-anchor':'middle'}, scene).textContent = 'F ⊥ F合 时 F 最小';
+    create('circle', {cx:tx+trx, cy:ty+tgy+try_, r:5, fill:'none', stroke:'#c2410c', 'stroke-width':2}, scene);
+  }
+
+  // formulas
+  formulaBox.innerHTML = `
+    <b>方法一：摩擦角法</b><br>
+    tan θ = μ = ${mu.toFixed(2)}<br>
+    θ = ${thetaDeg.toFixed(1)}°<br>
+    当 F ⊥ F<sub>合</sub> 时 F 最小<br>
+    F<sub>min</sub> = mg·sin θ = ${Fmin.toFixed(2)} N
+  `;
+  dataBox.innerHTML = `
+    α = ${alphaDeg.toFixed(1)}°（最小值出现在 α = ${alphaBest.toFixed(1)}°）<br>
+    当前 F = ${F.toFixed(2)} N<br>
+    N = ${N.toFixed(2)} N，f = ${f.toFixed(2)} N
+  `;
+  legend.innerHTML = `<b>图例</b><br><span style="background:#dc2626"></span>重力 mg<br><span style="background:#7c3aed"></span>全反力 F<sub>合</sub><br><span style="background:#ea580c"></span>拉力 F`;
+}
+
+function drawMode2(){
+  const theta = Math.atan(mu);
+  const alpha = rad(alphaDeg);
+  const sinT = Math.sin(theta), cosT = Math.cos(theta);
+  const denom = mu*Math.sin(alpha)+Math.cos(alpha);
+  const F = denom>1e-9 ? mu*mg/denom : 1e6;
+  const N = mg - F*Math.sin(alpha);
+  const f = mu*N;
+  const alphaBest = 90 - deg(theta);
+  const Fmin = mg*mu/Math.sqrt(1+mu*mu);
+  const isMin = Math.abs(alphaDeg - alphaBest) < 1.5;
+
+  // axes at block
+  create('line', {x1:60,y1:380,x2:460,y2:380,stroke:'#334155','stroke-width':2}, scene);
+  for(let x=60;x<=460;x+=40) create('line', {x1:x,y1:380,x2:x-10,y2:395,stroke:'#334155','stroke-width':1.5}, scene);
+  create('rect', {x:210,y:340,width:60,height:40,fill:'#bfdbfe',stroke:'#2563eb','stroke-width':2}, scene);
+  const cx = 240, cy = 340;
+
+  // axes through block
+  create('line', {x1:180,y1:cy,x2:330,y2:cy,stroke:'#94a3b8','stroke-width':1,'stroke-dasharray':'4 4'}, scene);
+  create('line', {x1:cx,y1:260,x2:cx,y2:420,stroke:'#94a3b8','stroke-width':1,'stroke-dasharray':'4 4'}, scene);
+  create('text', {x:335,y:cy+12,fill:'#64748b','font-size':12}, scene).textContent='x';
+  create('text', {x:cx-12,y:255,fill:'#64748b','font-size':12}, scene).textContent='y';
+
+  const scale = 5;
+  // gravity
+  arrLine(cx, cy, cx, cy+scale*mg, '#dc2626', 'mg', {width:4});
+  // normal
+  arrLine(cx, cy, cx, cy-scale*N, '#2563eb', '', {width:3.5});
+  // friction
+  arrLine(cx, cy, cx-scale*f, cy, '#f59e0b', '', {width:3.5});
+  // F and components
+  const Fx = F*scale*Math.cos(alpha), Fy = -F*scale*Math.sin(alpha);
+  arrLine(cx, cy, cx+Fx, cy+Fy, '#ea580c', 'F', {width: isMin?5:3.5, stroke:isMin?'#c2410c':'#ea580c'});
+  // components (no labels to avoid overlap)
+  arrLine(cx, cy, cx+Fx, cy, '#16a34a', '', {width:2.5});
+  arrLine(cx, cy, cx, cy+Fy, '#0e7490', '', {width:2.5});
+  arrLine(cx+Fx, cy+Fy, cx+Fx, cy, '#94a3b8', '', {width:1,'stroke-dasharray':'3 3'});
+  arrLine(cx+Fx, cy+Fy, cx, cy+Fy, '#94a3b8', '', {width:1,'stroke-dasharray':'3 3'});
+
+  angleArc(cx, cy, 45, -alpha, 0, '#ea580c', 'α');
+
+  // F-alpha curve
+  const ox=520, oy=380, cw=160, ch=180;
+  create('line', {x1:ox,y1:oy,x2:ox+cw,y2:oy,stroke:'#475569','stroke-width':1.5}, scene);
+  create('line', {x1:ox,y1:oy,x2:ox,y2:oy-ch,stroke:'#475569','stroke-width':1.5}, scene);
+  create('text', {x:ox+cw+6,y:oy+4,fill:'#475569','font-size':12}, scene).textContent='α/°';
+  create('text', {x:ox-4,y:oy-ch-8,fill:'#475569','font-size':12,'text-anchor':'end'}, scene).textContent='F/N';
+  for(let i=0;i<=90;i+=30) create('text', {x:ox+i*cw/90,y:oy+16,fill:'#64748b','font-size':10,'text-anchor':'middle'}, scene).textContent=i;
+
+  const maxF = Math.max(mg*mu, Fmin*2, F);
+  function fy(a){ return oy - (F_at(a)/maxF)*ch; }
+  function F_at(a){ const ar=rad(a); const d=mu*Math.sin(ar)+Math.cos(ar); return d>1e-9?mu*mg/d:1e6; }
+  let path = '';
+  for(let a=0; a<=90; a+=1){
+    const x=ox+a*cw/90, y=fy(a);
+    path += (path?'L':'M') + ` ${x} ${y}`;
+  }
+  create('path', {d:path, fill:'none', stroke:'#ea580c', 'stroke-width':2}, scene);
+  // min point
+  const mx=ox+alphaBest*cw/90, my=fy(alphaBest);
+  create('circle', {cx:mx,cy:my,r:4,fill:'#dc2626'}, scene);
+  create('text', {x:mx,y:my-10,fill:'#dc2626','font-size':11,'text-anchor':'middle'}, scene).textContent='Fmin';
+  // current point
+  const cxp=ox+alphaDeg*cw/90, cyp=fy(alphaDeg);
+  create('circle', {cx:cxp,cy:cyp,r:4,fill:'#0f4c81'}, scene);
+
+  formulaBox.innerHTML = `
+    <b>方法二：正交分解法</b><br>
+    x：F·cos α = f = μN<br>
+    y：N + F·sin α = mg<br>
+    联立得<br>
+    F = μmg / (√(1+μ²)·sin(α+θ))<br>
+    当 α + θ = 90° 时 F 最小<br>
+    F<sub>min</sub> = μmg / √(1+μ²) = ${Fmin.toFixed(2)} N
+  `;
+  dataBox.innerHTML = `
+    α = ${alphaDeg.toFixed(1)}°（最小值 α = ${alphaBest.toFixed(1)}°）<br>
+    当前 F = ${F.toFixed(2)} N<br>
+    N = ${N.toFixed(2)} N，f = ${f.toFixed(2)} N
+  `;
+  legend.innerHTML = `<b>图例</b><br><span style="background:#dc2626"></span>重力 mg<br><span style="background:#2563eb"></span>支持力 N<br><span style="background:#f59e0b"></span>摩擦力 f<br><span style="background:#ea580c"></span>拉力 F<br><span style="background:#16a34a"></span>F·cos α<br><span style="background:#0e7490"></span>F·sin α`;
+}
+
+function draw(){
+  scene.innerHTML = '';
+  if(mode===1) drawMode1();
+  else drawMode2();
+}
+
+function update(){
+  mu = parseFloat(muIn.value); mg = parseFloat(mgIn.value); alphaDeg = parseFloat(alphaIn.value);
+  muVal.textContent = mu.toFixed(2);
+  mgVal.textContent = mg.toFixed(1)+' N';
+  alphaVal.textContent = alphaDeg.toFixed(1)+'°';
+  draw();
+}
+
+muIn.addEventListener('input', update);
+mgIn.addEventListener('input', update);
+alphaIn.addEventListener('input', ()=>{ playing=false; playBtn.textContent='播放扫描'; update(); });
+modeBtns.forEach(b=>b.addEventListener('click', ()=>{
+  modeBtns.forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  mode = parseInt(b.dataset.mode);
+  update();
+}));
+
+playBtn.addEventListener('click', ()=>{
+  if(playing){ playing=false; cancelAnimationFrame(raf); playBtn.textContent='播放扫描'; return; }
+  playing=true; playBtn.textContent='暂停扫描';
+  let start = performance.now();
+  function loop(now){
+    if(!playing) return;
+    const dt = (now - start)/1000;
+    alphaDeg = (dt*20) % 90;
+    alphaIn.value = alphaDeg;
+    update();
+    raf = requestAnimationFrame(loop);
+  }
+  raf = requestAnimationFrame(loop);
+});
+resetBtn.addEventListener('click', ()=>{
+  playing=false; cancelAnimationFrame(raf); playBtn.textContent='播放扫描';
+  muIn.value=0.5; mgIn.value=10; alphaIn.value=30;
+  update();
+});
+
+update();
+</script>
+</body>
+</html>
