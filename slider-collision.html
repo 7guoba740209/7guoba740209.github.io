@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>滑块—曲面/斜面模型 · 多次碰撞 · 规律与动画</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --card:#ffffff; --ink:#1b2a3d; --ink2:#5a6b80; --line:#e2e9f2;
+    --blue:#12507e; --blue2:#2f7fc1; --field:#eaf3fb; --fieldx:#a8c8e6;
+    --v:#e8833a; --v2:#7b5cd6; --h:#1f9d63; --key:#d64545; --f:#c2417a; --ok:#1f9d63;
+    --shadow:0 4px 18px rgba(28,60,100,.08);
+    --sans:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    --serif:"Times New Roman",Times,serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.6;padding:18px 22px 60px}
+  .wrap{max-width:1500px;margin:0 auto}
+  header{background:linear-gradient(120deg,#0e3f66,#1c6ea9);color:#fff;border-radius:16px;padding:20px 26px;box-shadow:var(--shadow)}
+  header h1{font-size:29px;letter-spacing:.5px}
+  header p{margin-top:6px;color:#cfe4f5;font-size:14.5px}
+  .modelbar{background:var(--card);border-radius:14px;padding:16px 20px;margin-top:14px;box-shadow:var(--shadow)}
+  .modelbar h2{font-size:15px;color:var(--ink2);font-weight:600;margin-bottom:12px}
+  .chain{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
+  .node{flex:1;min-width:160px;background:#f7fafd;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;transition:.25s}
+  .node.on{border-color:var(--blue2);background:#eef6fd;box-shadow:0 0 0 3px rgba(47,127,193,.12)}
+  .node .k{font-size:12px;color:var(--ink2)}
+  .node .eq{font-family:var(--serif);font-style:italic;font-size:17px;margin-top:2px}
+  .arrow{display:flex;align-items:center;color:var(--blue2);font-size:22px;padding:0 2px}
+  .tools{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+  .tool{background:#f7fafd;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px}
+  .tool b{color:var(--blue)}
+  .tool.on{background:#fff6ec;border-color:#f0c89a}
+  .layout{display:grid;grid-template-columns:222px 1fr;gap:16px;margin-top:16px}
+  nav{display:flex;flex-direction:column;gap:8px}
+  nav .cap{font-size:13px;color:var(--ink2);font-weight:600;padding-left:4px}
+  nav .grp{font-size:12px;color:#93a2b5;font-weight:600;padding:6px 4px 0}
+  .tab{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer;transition:.2s;display:flex;gap:10px;align-items:center;text-align:left}
+  .tab:hover{border-color:var(--blue2);transform:translateX(2px)}
+  .tab.active{color:#fff;border-color:transparent;box-shadow:var(--shadow)}
+  .tab .no{font-family:var(--serif);font-size:21px;font-weight:bold;opacity:.9;width:28px;flex:none}
+  .tab .nm{font-size:13.5px;font-weight:600;line-height:1.35}
+  .content{background:var(--card);border-radius:16px;padding:22px 24px;box-shadow:var(--shadow);min-width:0}
+  .ctitle{font-size:24px;font-weight:800;line-height:1.35;color:var(--ink)}
+  .ctitle .badge{display:inline-block;font-size:13px;color:#fff;padding:3px 10px;border-radius:20px;vertical-align:middle;margin-right:8px;font-weight:600}
+  .cond{margin-top:10px;background:#f7fafd;border-left:4px solid var(--blue2);border-radius:6px;padding:8px 12px;color:var(--ink2);font-size:14px}
+  .stage{display:grid;grid-template-columns:1fr 330px;gap:14px;margin-top:16px}
+  .scene{background:linear-gradient(180deg,#fbfdff,#f2f7fc);border:1px solid var(--line);border-radius:12px;padding:8px;position:relative;overflow:hidden}
+  canvas{display:block;width:100%;height:auto;border-radius:8px}
+  .ctrl{display:flex;align-items:center;gap:8px;margin-top:8px;padding:0 4px;flex-wrap:wrap}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;font-size:14px;cursor:pointer;color:var(--ink);font-family:var(--sans)}
+  .btn:hover{border-color:var(--blue2)}
+  .btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+  .ctrl .sp{font-size:12.5px;color:var(--ink2);margin-left:auto}
+  .panel{display:flex;flex-direction:column;gap:12px}
+  .metrics{background:#f7fafd;border:1px solid var(--line);border-radius:12px;padding:12px}
+  .metrics h3,.graph h3{font-size:13px;color:var(--ink2);font-weight:600;margin-bottom:8px}
+  .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .m{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+  .m .l{font-size:12px;color:var(--ink2)}
+  .m .val{font-family:var(--serif);font-size:17px;font-weight:bold}
+  .graph{background:#f7fafd;border:1px solid var(--line);border-radius:12px;padding:10px}
+  .legend{display:flex;gap:12px;font-size:12px;margin-top:4px;color:var(--ink2);flex-wrap:wrap}
+  .legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
+  .live{margin-top:14px;background:#fffaf2;border:1px solid #f3dcb8;border-radius:10px;padding:10px 14px;font-family:var(--serif);font-style:italic;font-size:15px;color:#7a5210}
+  .derive{margin-top:18px}
+  .derive h3{font-size:16px;margin-bottom:10px;color:var(--blue)}
+  .step{display:flex;gap:12px;padding:8px 12px;border-radius:8px;border:1px solid transparent;font-size:15px}
+  .step:nth-child(odd){background:#fafbfd}
+  .step .tag{flex:none;width:74px;font-weight:700;color:var(--blue2);font-size:13px;padding-top:2px}
+  .step .txt{font-family:var(--serif);font-size:16px}
+  .step .txt .note{font-family:var(--sans);font-style:normal;color:var(--ink2);font-size:13.5px}
+  .step.key{background:#eef6fd;border-color:#cfe4f5}
+  .step.key .tag{color:var(--blue)}
+  .boxes{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+  .box{border-radius:12px;padding:14px 16px}
+  .box.ok{background:#eaf7f0;border:1px solid #bfe4d1}
+  .box.warn{background:#fdf0ef;border:1px solid #f2cfcb}
+  .box h4{font-size:14px;margin-bottom:6px}
+  .box.ok h4{color:var(--ok)} .box.warn h4{color:#c0392b}
+  .box p{font-size:14px;line-height:1.65}
+  .summary{background:var(--card);border-radius:16px;padding:20px 24px;margin-top:16px;box-shadow:var(--shadow)}
+  .summary h2{font-size:19px;color:var(--blue);margin-bottom:14px}
+  .sumgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .sumcard{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fafcff}
+  .sumcard .h{font-weight:700;font-size:15px;margin-bottom:6px}
+  .sumcard p{font-size:13.5px;color:var(--ink2)}
+  .sumcard .fm{font-family:var(--serif);font-style:italic;font-size:15px;color:var(--ink);margin-top:6px}
+  .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;line-height:1.05;margin:0 2px}
+  .frac>span:first-child{border-bottom:1.3px solid currentColor;padding:0 .18em}
+  .frac>span:last-child{padding:0 .18em}
+  sup{font-size:.72em} sub{font-size:.72em}
+  @media(max-width:1100px){
+    .layout{grid-template-columns:1fr}
+    nav{flex-direction:row;flex-wrap:wrap}
+    nav .cap,nav .grp{width:100%}
+    .tab{flex:1;min-width:150px}
+    .stage{grid-template-columns:1fr}
+    .sumgrid{grid-template-columns:1fr}
+    .boxes{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>滑块—曲面 / 斜面模型 · 多次碰撞 · 一步步算清楚</h1>
+    <p>七个情形、一条因果链、三个通用工具——把「冲上曲面 / 斜面 + 连续碰撞」从临界分离与递推里理清楚　｜　面向高中生 · 规律的提炼与可视化</p>
+  </header>
+
+  <section class="modelbar">
+    <h2>贯穿全篇的统一因果链（点击情形时，本情形涉及的环节会亮起）</h2>
+    <div class="chain">
+      <div class="node" data-node="0"><div class="k">① 水平动量守恒</div><div class="eq">m₁v₀ = m₁v₁ + m₂v₂</div></div>
+      <div class="arrow">→</div>
+      <div class="node" data-node="1"><div class="k">② 能量关系</div><div class="eq">½mv² → ½mv² + mgh</div></div>
+      <div class="arrow">→</div>
+      <div class="node" data-node="2"><div class="k">③ 临界判据</div><div class="eq">v₁ₓ = v₂ₓ（分离）/ v<sub>共</sub></div></div>
+      <div class="arrow">→</div>
+      <div class="node" data-node="3"><div class="k">④ 多次递推</div><div class="eq">逐次按等比衰减</div></div>
+    </div>
+    <div class="tools">
+      <div class="tool" data-tool="A"><b>工具A · 共速法</b> → 动量 + 能量求 h<sub>max</sub>、v<sub>共</sub></div>
+      <div class="tool" data-tool="B"><b>工具B · 弹性碰撞公式</b> → v₁=(m₁−m₂)/(m₁+m₂)·v₀</div>
+      <div class="tool" data-tool="C"><b>工具C · 等比递推</b> → 第 n 次速度 / 总路程求和</div>
+    </div>
+  </section>
+
+  <div class="layout">
+    <nav id="nav"></nav>
+    <main class="content" id="content"></main>
+  </div>
+
+  <section class="summary">
+    <h2>提炼：所有情形都是「同一条链 + 三个工具」的组合</h2>
+    <div class="sumgrid">
+      <div class="sumcard">
+        <div class="h">① 一次作用：共速还是分离？</div>
+        <p>先看能否达到共速：能共速就用动量 + 能量求最大上升高度；若在到达共速前就到达接触面顶端，则在顶端因 F<sub>N</sub>=0 而分离，分离瞬间两者水平速度相等。</p>
+        <div class="fm">m₁v₀=(m₁+m₂)v<sub>共</sub>，½m₁v₀²=½(m₁+m₂)v<sub>共</sub>²+m₁gh</div>
+      </div>
+      <div class="sumcard">
+        <div class="h">② 回到最低点：等效弹性碰撞</div>
+        <p>小球滑上曲面再滑回最低点，全过程机械能守恒、水平动量守恒，结果等同于一次弹性碰撞。按质量关系讨论小球去向。</p>
+        <div class="fm">v₁=<span class="frac"><span>m₁−m₂</span><span>m₁+m₂</span></span>v₀，v₂=<span class="frac"><span>2m₁</span><span>m₁+m₂</span></span>v₀</div>
+      </div>
+      <div class="sumcard">
+        <div class="h">③ 多次作用：找递推比再求和</div>
+        <p>每次碰撞后速度按固定比例缩小：连续碰撞为 1/3、板块碰墙每次共速为 1/2 或 1/3。先写出第 n 次通项，再用无穷等比求和得总路程。</p>
+        <div class="fm">S = <span class="frac"><span>a₁</span><span>1−q</span></span>　(|q|&lt;1)</div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+"use strict";
+
+/* ==================== 情形数据（内容提炼自视频手写讲义） ==================== */
+const CASES = [
+  /* ---------- 滑块—曲面 / 斜面模型 ---------- */
+  {
+    id:"01", name:"球+¼圆弧·未滑出", color:"#0e7c9c", type:"arc-in", nodes:[0,1,2], tools:["A","B"],
+    title:"速度不够，球在弧上共速后返回，等效于一次弹性碰撞",
+    cond:"质量 m₁ 的小球以 v₀ 冲上静止的质量 m₂ 的 ¼ 圆弧小车，光滑；当 v₀ ≤ v₀临 时小球未冲出弧面。（动画取 m₁=1，m₂=2，v₀=4，R=0.8 m，g=10）",
+    metrics:[["阶段",""],["h","m"],["v球",""],["v车",""],["v共",""],["v₀临",""]],
+    steps:[
+      ["临界","<span class='sf'>mgR = <span class='frac'><span>m₂</span><span>m₁+m₂</span></span>·<span class='frac'><span>1</span><span>2</span></span>m₁v₀临²</span> <span class='note'>恰好到达弧顶 b 点并返回</span>","key"],
+      ["数值","<span class='sf'>v₀临 = √24 ≈ 4.90 &gt; v₀ = 4</span> <span class='note'>故未滑出</span>"],
+      ["最高点","水平共速 <span class='sf'>v<sub>共</sub> = <span class='frac'><span>m₁v₀</span><span>m₁+m₂</span></span> = <span class='frac'><span>4</span><span>3</span></span></span>"],
+      ["最大高度","<span class='sf'>h<sub>max</sub> = <span class='frac'><span>m₂v₀²</span><span>2g(m₁+m₂)</span></span> = <span class='frac'><span>8</span><span>15</span></span> ≈ 0.53 m</span>","key"],
+      ["滑回底端","全过程动量 + 能量守恒，<span class='sf'>v₁ = <span class='frac'><span>m₁−m₂</span><span>m₁+m₂</span></span>v₀ = <span class='frac'><span>−4</span><span>3</span></span>，v₂ = <span class='frac'><span>2m₁</span><span>m₁+m₂</span></span>v₀ = <span class='frac'><span>8</span><span>3</span></span></span>","key"],
+      ["讨论","m₁=m₂ → v₁=0（自由落体）；m₁&gt;m₂ → v₁&gt;0（向右平抛）；m₁&lt;m₂ → v₁&lt;0（向左平抛）"]
+    ],
+    conclusion:"速度低于临界值时小球不会冲出弧面；到达最高点时与车共速，滑回底端的过程等效于一次弹性碰撞，按质量关系用公式直接写出两者速度。",
+    trap:"「最高点」和「滑回底端」是两个不同时刻：最高点二者共速，滑回底端才是弹性碰撞速度；别把 v共 当成最终速度。",
+    dur:8, scene:"arc",
+    live:s=>`阶段：${s.phase}　|　h=${s.h.toFixed(2)} m　|　v球=${s.v1.toFixed(2)}　|　v车=${s.v2.toFixed(2)}　|　共速 v共=${s.vcom.toFixed(2)}`
+  },
+  {
+    id:"02", name:"球+¼圆弧·滑出弧面", color:"#d2691e", type:"arc-out", nodes:[0,1,2], tools:["A","B"],
+    title:"速度超过临界值，球从弧顶飞出：分离时水平速度相等，球相对车竖直上抛",
+    cond:"同上装置，但 v₀ &gt; v₀临。球到达弧顶 b 时 F_N=0 而分离，随后做斜抛并落回车中。（动画取 m₁=1，m₂=2，v₀=8，R=0.8 m，g=10）",
+    metrics:[["阶段",""],["vₓ",""],["v_y",""],["h_max","m"],["落回时间","s"],["车位移","m"]],
+    steps:[
+      ["分离条件","在弧顶 F<sub>N</sub>=0，分离瞬间两者<span class='note'>水平速度相等</span>：<span class='sf'>v₁ₓ = v₂ₓ = v<sub>共</sub> = <span class='frac'><span>m₁v₀</span><span>m₁+m₂</span></span> = <span class='frac'><span>8</span><span>3</span></span></span>","key"],
+      ["求 v_y","<span class='sf'><span class='frac'><span>1</span><span>2</span></span>m₁v₀² = <span class='frac'><span>1</span><span>2</span></span>(m₁+m₂)v<sub>共</sub>² + m₁gR + <span class='frac'><span>1</span><span>2</span></span>m₁v_y²</span> ⇒ <span class='sf'>v_y ≈ 5.16</span>"],
+      ["最大高度","<span class='sf'>H = R + <span class='frac'><span>v_y²</span><span>2g</span></span> ≈ 0.8 + 1.33 = 2.13 m</span> <span class='note'>从地面算起</span>","key"],
+      ["落回","相对小车做竖直上抛，<span class='sf'>t = <span class='frac'><span>2v_y</span><span>g</span></span> ≈ 1.03 s</span>，仍落回弧顶"],
+      ["车位移","<span class='sf'>x = v<sub>共</sub>·t ≈ <span class='frac'><span>8</span><span>3</span></span>×1.03 ≈ 2.75 m</span>"]
+    ],
+    conclusion:"分离判据是「在弧顶水平速度相等」；此后小球相对小车只有竖直运动，做竖直上抛并落回原点，用 t=2v_y/g 与 x=vₓ·t 即可求时间与车位移。",
+    trap:"分离后小球并非「水平方向不受力所以水平速度变化」——它与车水平速度始终相同，因此相对车只沿竖直方向运动；误当成普通斜抛会算错落点。",
+    dur:9, scene:"arc",
+    live:s=>`阶段：${s.phase}　|　vₓ=v车=${s.vx.toFixed(2)}　|　v_y=${s.vy.toFixed(2)}　|　上升高度=${s.h.toFixed(2)} m`
+  },
+  {
+    id:"03", name:"滑块+斜面·不滑出", color:"#5a5fbf", type:"incline-in", nodes:[0,1,2], tools:["A"],
+    title:"冲上斜面但未冲出顶端时，与斜面共速，用动量加能量求上升高度",
+    cond:"质量 m₁ 的滑块以 v₀ 冲上静止的质量 m₂ 的光滑斜面（倾角 θ），若斜面足够高，滑块未冲出顶端。（动画取 m₁=1，m₂=2，v₀=6，θ=30°，g=10）",
+    metrics:[["阶段",""],["沿斜面 s","m"],["h","m"],["v块",""],["v斜面",""],["v共",""]],
+    steps:[
+      ["共速","滑块到达最高处时相对斜面静止，二者水平共速：<span class='sf'>v<sub>共</sub> = <span class='frac'><span>m₁v₀</span><span>m₁+m₂</span></span> = 2</span>","key"],
+      ["能量","<span class='sf'><span class='frac'><span>1</span><span>2</span></span>m₁v₀² = <span class='frac'><span>1</span><span>2</span></span>(m₁+m₂)v<sub>共</sub>² + m₁g·h<sub>max</sub></span>"],
+      ["高度","<span class='sf'>h<sub>max</sub> = <span class='frac'><span>m₂v₀²</span><span>2g(m₁+m₂)</span></span> = 1.2 m</span>","key"],
+      ["沿面距离","<span class='sf'>s = <span class='frac'><span>h<sub>max</sub></span><span>sinθ</span></span> = 2.4 m</span>"],
+      ["斜抛变式","若滑块沿斜面方向以 v₀ 抛出：<span class='sf'>m₁v₀cosθ = (m₁+m₂)v<sub>共</sub></span>，仍用同一能量式求 h"]
+    ],
+    conclusion:"「不滑出」的唯一标志是二者能达到水平共速；此时把动量守恒与机械能守恒联立，直接得到 v共 和最大上升高度。",
+    trap:"最高点处滑块相对斜面瞬时静止，但二者仍有共同的水平速度，动能不为零；漏掉 v共 会把 h 算大。",
+    dur:8, scene:"incline",
+    live:s=>`阶段：${s.phase}　|　沿面 s=${s.sm.toFixed(2)} m　|　h=${s.h.toFixed(2)} m　|　v块=${s.v1.toFixed(2)}　|　v斜面=${s.v2.toFixed(2)}`
+  },
+  {
+    id:"04", name:"滑块+斜面·滑出斜面", color:"#8e5bb5", type:"incline-out", nodes:[0,1,2], tools:["A","B"],
+    title:"冲出斜面顶端时无法共速，用「垂直斜面方向速度相等」联立求解",
+    cond:"斜面较矮，滑块在两者达到共速前就到达顶端并飞出。（动画取 m₁=1，m₂=2，v₀=10，θ=30°，斜面高 H=1.0 m，g=10）",
+    metrics:[["阶段",""],["v块",""],["v斜面",""],["v_y",""],["H","m"],["v₁ₓ",""]],
+    steps:[
+      ["三个未知","滑块飞出时速度 v₁（分量 v₁ₓ、v_y），斜面速度 v₂，共三个未知量，需要三个方程","key"],
+      ["水平动量","<span class='sf'>m₁v₀ = m₁v₁ₓ + m₂v₂</span> ⇒ <span class='sf'>10 = v₁ₓ + 2v₂</span>"],
+      ["能量","<span class='sf'><span class='frac'><span>1</span><span>2</span></span>m₁v₀² = <span class='frac'><span>1</span><span>2</span></span>m₁v₁² + <span class='frac'><span>1</span><span>2</span></span>m₂v₂² + m₁gH</span>"],
+      ["接触约束","垂直于斜面方向速度大小相等：<span class='sf'>v₁sinθ = v₂sinθ − v_ycosθ</span>","key"],
+      ["合速度","<span class='sf'>v₁ = √(v₁ₓ² + v_y²)</span>，三式联立解出 v₁、v₂、v_y"]
+    ],
+    conclusion:"「滑出」时二者来不及共速，必须补充「垂直斜面方向速度相等」这一接触约束，与水平动量、能量一起组成三个方程求解。",
+    trap:"不要套用共速结论！滑出时 v₁ 与 v₂ 不等；漏掉垂直斜面方向的速度关系，方程数不够就解不出来。",
+    dur:8, scene:"incline",
+    live:s=>`阶段：${s.phase}　|　v块=${s.v1.toFixed(2)}　|　v斜面=${s.v2.toFixed(2)}　|　v_y=${s.vy.toFixed(2)}`
+  },
+  /* ---------- 连续 / 多次碰撞 ---------- */
+  {
+    id:"05", name:"连续碰撞·大球撞球串", color:"#c0396b", type:"chain", nodes:[0,1,3], tools:["B","C"],
+    title:"2m 撞质量均为 m 的球串：每碰一次大球速度乘 1/3，速度沿球串传递",
+    cond:"质量 2m 的大球以 v₀ 向右运动，右侧是 5 个质量均为 m 的静止小球，碰撞均为弹性碰撞。（动画取 v₀=6）",
+    metrics:[["轮次",""],["大球速度",""],["传递速度",""],["已传小球",""],["递推比",""],["公式",""]],
+    steps:[
+      ["第一次碰","<span class='sf'>2m·v₀ = 2m·v₀₁ + m·v₁</span>，<span class='sf'><span class='frac'><span>1</span><span>2</span></span>2m·v₀² = <span class='frac'><span>1</span><span>2</span></span>2m·v₀₁² + <span class='frac'><span>1</span><span>2</span></span>m·v₁²</span>"],
+      ["结果","<span class='sf'>v₀₁ = <span class='frac'><span>2m−m</span><span>2m+m</span></span>v₀ = <span class='frac'><span>1</span><span>3</span></span>v₀</span>，<span class='sf'>v₁ = <span class='frac'><span>4</span><span>3</span></span>v₀</span>","key"],
+      ["传递","m 与 m 弹性碰撞交换速度，v₁ 沿球串逐个传到第 n 个球，中间各球停下","key"],
+      ["第二次碰","大球以 v₀₁ 再撞 1 号球：<span class='sf'>v₀₂ = <span class='frac'><span>1</span><span>3</span></span>v₀₁ = (<span class='frac'><span>1</span><span>3</span></span>)²v₀</span>"],
+      ["大球通项","第 n 次碰后 <span class='sf'>v<sub>大</sub> = (<span class='frac'><span>1</span><span>3</span></span>)ⁿ·v₀</span>"],
+      ["小球通项","第 k 个球最终 <span class='sf'>v<sub>k</sub> = (<span class='frac'><span>1</span><span>3</span></span>)<sup>n−k</sup>·<span class='frac'><span>4</span><span>3</span></span>v₀</span>"]
+    ],
+    conclusion:"大球每碰一次速度乘 1/3；被撞出的速度在等质量球串中逐个传递，越靠后的球保留越大的速度，最终速度由通项 (<1/3)^(n−k)·(4/3)v₀ 给出。",
+    trap:"等质量弹性碰撞是「交换速度」而不是「各分一半」；大球能追上前面的球再次碰撞，是因为中间球把速度传走后停了下来。",
+    dur:9, scene:"chain",
+    live:s=>`第 ${s.round} 轮　|　大球=${s.vBig.toFixed(3)}　|　传出速度=${s.vPulse.toFixed(2)}　|　已影响小球 ${s.hit} 个`
+  },
+  {
+    id:"06", name:"多次碰撞·车带块反复撞墙", color:"#0f8c6a", type:"cart-wall", nodes:[1,3], tools:["C"],
+    title:"车带块撞墙反复反弹：每次共速减半，车位移按 1/4 递减，总路程用等比求和",
+    cond:"小车质量 m=2 kg，其上板块质量 M=6 kg，μ=0.5，二者以 v₀=10 m/s 向右运动，小车碰墙后以原速率反弹。（g=10）",
+    metrics:[["碰撞次数",""],["本次共速 v",""],["a车","m/s²"],["a块","m/s²"],["本次左移","m"],["累计路程","m"]],
+    steps:[
+      ["加速度","<span class='sf'>a<sub>车</sub> = <span class='frac'><span>μMg</span><span>m</span></span> = 15</span>，<span class='sf'>a<sub>块</sub> = <span class='frac'><span>f</span><span>M</span></span> = μg = 5</span> <span class='note'>a<sub>块</sub>&lt;a<sub>车</sub></span>","key"],
+      ["第一次","<span class='sf'>Mv₀ − mv₀ = (m+M)v<sub>共1</sub></span> ⇒ <span class='sf'>v<sub>共1</sub> = <span class='frac'><span>1</span><span>2</span></span>v₀ = 5</span>"],
+      ["左移","<span class='sf'>v₀² = 2a<sub>车</sub>x₁</span> ⇒ <span class='sf'>x₁ = <span class='frac'><span>10</span><span>3</span></span> m</span>","key"],
+      ["递推","第二次 <span class='sf'>v<sub>共2</sub> = <span class='frac'><span>1</span><span>2</span></span>v<sub>共1</sub> = <span class='frac'><span>1</span><span>4</span></span>v₀</span>，<span class='sf'>x₂ = <span class='frac'><span>1</span><span>4</span></span>x₁</span>"],
+      ["板长条件","最终动能全转化为摩擦热：<span class='sf'>μMg·S = <span class='frac'><span>1</span><span>2</span></span>(m+M)v₀²</span> ⇒ <span class='sf'>S = <span class='frac'><span>40</span><span>3</span></span> m</span>，故 <span class='sf'>L ≥ <span class='frac'><span>40</span><span>3</span></span> m</span>","key"],
+      ["总路程","单程 <span class='sf'>x<sub>单</sub> = <span class='frac'><span>x₁</span><span>1−1/4</span></span> = <span class='frac'><span>40</span><span>9</span></span></span>，<span class='sf'>x<sub>总</sub> = 2x<sub>单</sub> = <span class='frac'><span>80</span><span>9</span></span> m</span>"]
+    ],
+    conclusion:"反弹后因 a块<a车，车先减速到零再向右加速与块共速；每次共速减半、车左移量变为 1/4，用无穷等比求和得到车的最小板长与总路程。",
+    trap:"车撞墙反弹后并不是马上与块同向：车先向左减速到零再反向加速，追上板块再共速；把这段漏掉会错判路程。",
+    dur:10, scene:"cartwall",
+    live:s=>`第 ${s.hits} 次撞墙　|　本次共速=${s.vcm.toFixed(2)} m/s　|　车 v=${s.vcar.toFixed(2)}　|　块 v=${s.vblock.toFixed(2)}`
+  },
+  {
+    id:"07", name:"长木板碰挡板·板块多次作用", color:"#b8860b", type:"board-wall", nodes:[0,1,3], tools:["A","C"],
+    title:"物块反复碰挡板：每次共速变为 1/3，用能量守恒定位物块最终停在板上的位置",
+    cond:"质量 2m 的长木板 A 静止于光滑水平面，质量 m 的物块 B 以 v₀ 滑上 A，二者第一次共速后一起向右，B 反复与固定挡板 P 弹性碰撞。（动画取 m=1，M板=2，v₀=9，μ=0.5，g=10）",
+    metrics:[["碰撞次数",""],["第n次共速",""],["木板长度","m"],["第n次Δx","m"],["总相对位移","m"],["停在距左端","m"]],
+    steps:[
+      ["首次共速","<span class='sf'>mv₀ = (m+2m)v<sub>共1</sub></span> ⇒ <span class='sf'>v<sub>共1</sub> = <span class='frac'><span>1</span><span>3</span></span>v₀ = 3</span>"],
+      ["板长","<span class='sf'><span class='frac'><span>1</span><span>2</span></span>mv₀² − <span class='frac'><span>1</span><span>2</span></span>(3m)v<sub>共1</sub>² = μmg·L</span> ⇒ <span class='sf'>L = <span class='frac'><span>v₀²</span><span>3μg</span></span> = 5.4 m</span>","key"],
+      ["第二次共速","B 碰 P 后速度反向，<span class='sf'>2m·<span class='frac'><span>v₀</span><span>3</span></span> − m·<span class='frac'><span>v₀</span><span>3</span></span> = 3m·v<sub>共2</sub></span> ⇒ <span class='sf'>v<sub>共2</sub> = <span class='frac'><span>1</span><span>9</span></span>v₀</span>"],
+      ["第n次","<span class='sf'>v<sub>n</sub> = (<span class='frac'><span>1</span><span>3</span></span>)ⁿv₀</span>，相对位移 <span class='sf'>Δx<sub>n</sub> = <span class='frac'><span>4v₀²</span><span>27μg</span></span>·(<span class='frac'><span>1</span><span>9</span></span>)<sup>n−1</sup></span>","key"],
+      ["求和","<span class='sf'>L₀ = L − Δx = <span class='frac'><span>5v₀²</span><span>27μg</span></span> = 2.7 m</span>"],
+      ["最终位置","能量守恒：<span class='sf'><span class='frac'><span>1</span><span>2</span></span>mv₀² = μmg·Δx<sub>总</sub></span> ⇒ <span class='sf'>Δx<sub>总</sub> = <span class='frac'><span>v₀²</span><span>2μg</span></span> = <span class='frac'><span>L</span><span>2</span></span></span> <span class='note'>恰停在板中点</span>","key"]
+    ],
+    conclusion:"每次物块碰板后两者重新共速，速度按 1/3 递减；用能量守恒直接算总相对滑动距离，发现物块最终恰好停在木板中点，回避了逐次递推的繁琐。",
+    trap:"「总相对位移」用能量守恒一步到位，不必把每次 Δx 逐项相加；但要清楚摩擦生热 Q=μmg·Δx<sub>相对</sub>，用的是相对位移而非对地位移。",
+    dur:10, scene:"boardwall",
+    live:s=>`第 ${s.hits} 次碰挡板　|　共速=${s.vcm.toFixed(2)}　|　B v=${s.vb.toFixed(2)}　|　板 v=${s.vp.toFixed(2)}　|　相对位移=${s.rel.toFixed(2)} m`
+  }
+];
+
+/* ==================== 通用常量与状态 ==================== */
+const CV = {};
+let cur = 0, playing = true, speed = 1, elapsed = 0, hist = [], sim = {}, lastTs = 0, raf = 0;
+const SCENE_W = 780, SCENE_H = 330, GRAPH_W = 310, GRAPH_H = 150;
+const S = 30;            // 像素/米
+const GROUND_Y = 262;    // 地面像素 y
+
+/* 初始状态 */
+function newSim(type){
+  const base = {t:0, hits:0, round:0, rel:0, xCart:110, done:false};
+  switch(type){
+    case "arc-in":    return Object.assign(base,{m1:1,m2:2,v0:4,g:10,R:0.8,hmax:16/30,vcom:4/3,v1f:-4/3,v2f:8/3,vcrit:Math.sqrt(24)});
+    case "arc-out":   return Object.assign(base,{m1:1,m2:2,v0:8,g:10,R:0.8,vcom:8/3,vy:Math.sqrt(64-(3*(64/9))-16)});
+    case "incline-in":return Object.assign(base,{m1:1,m2:2,v0:6,g:10,th:Math.PI/6,vcom:2,hmax:1.2});
+    case "incline-out":return Object.assign(base,{m1:1,m2:2,v0:10,g:10,th:Math.PI/6,H:1.0,v2:1.2,v1x:7.6,vy:4.4});
+    case "chain":     return Object.assign(base,{v0:6,n:5,vBig:6,vPulse:0,hit:0,vBalls:[0,0,0,0,0]});
+    case "cart-wall": return Object.assign(base,{xCart:200,m:2,M:6,v0:10,mu:0.5,g:10,ac:15,ab:5,vcm:10,vcar:10,vblock:10,phase:"approach",total:0});
+    case "board-wall":return Object.assign(base,{xCart:350,m:1,M:2,v0:9,mu:0.5,g:10,vcm:3,vb:3,vp:3,phase:"approach",L:5.4,rel:5.4});
+  }
+}
+
+/* 由当前物理时间返回要显示的量；位置类在 loop 中积分 */
+function compute(s){
+  const c = CASES[cur], T = c.dur;
+  switch(c.type){
+    case "arc-in":{
+      const half = 3.2, t=s.t;
+      let h,v1,v2,phase;
+      if(t<half){
+        const u=t/half; phase="上滑至最高点";
+        h=s.hmax*Math.sin(u*Math.PI/2);
+        v1=s.v0+(s.vcom-s.v0)*u;
+        v2=(s.vcom)*u;
+      }else{
+        const u=Math.min(1,(t-half)/half); phase="滑回底端";
+        h=s.hmax*Math.cos(u*Math.PI/2);
+        v1=s.vcom+(s.v1f-s.vcom)*u;
+        v2=s.vcom+(s.v2f-s.vcom)*u;
+      }
+      return {h,v1,v2,vcom:s.vcom,vcrit:s.vcrit,phase,x:s.xCart,g1:v1,g2:v2,done:t>T-0.05};
+    }
+    case "arc-out":{
+      const t=s.t, tRel=3.0;
+      if(t<tRel){
+        const u=t/tRel, phase="沿弧上滑", h=s.R*u;
+        const v1=s.v0+(s.vcom-s.v0)*u, v2=s.vcom*u;
+        return {phase,h,vx:s.vcom,vy:0,v1,v2,x:s.xCart,g1:v1,g2:v2,done:false};
+      }else{
+        const tau=t-tRel, phase="飞出·竖直上抛落回";
+        const y=s.R + s.vy*tau - 0.5*s.g*tau*tau;
+        const h=Math.max(0,y);
+        return {phase,h,vx:s.vcom,vy:s.vy-s.g*tau,v1:s.vcom,v2:s.vcom,x:s.xCart,
+                g1:s.vcom,g2:s.vy-s.g*tau,done:tau>2*s.vy/s.g+0.2};
+      }
+    }
+    case "incline-in":{
+      const half=3.2,t=s.t;
+      let sm,h,v1,v2,phase;
+      if(t<half){
+        const u=t/half; phase="沿斜面上滑";
+        sm=2.4*u; h=s.hmax*Math.sin(u*Math.PI/2);
+        v1=s.v0+(s.vcom-s.v0)*u; v2=s.vcom*u;
+      }else{
+        const u=Math.min(1,(t-half)/half); phase="回到底端";
+        sm=2.4*(1-u); h=s.hmax*Math.cos(u*Math.PI/2);
+        v1=s.vcom+(2-s.vcom)*u; v2=s.vcom+(-1-s.vcom)*u;
+      }
+      return {sm,h,v1,v2,vcom:s.vcom,phase,x:s.xCart,g1:v1,g2:v2,done:t>T-0.05};
+    }
+    case "incline-out":{
+      const t=s.t,tLeave=3.4;
+      if(t<tLeave){
+        const u=t/tLeave, phase="沿斜面上滑";
+        return {phase,v1:s.v1x*(0.4+0.6*u),v2:s.v2*u,vy:s.vy*u,v1x:s.v1x,x:s.xCart,g1:s.v1x,g2:s.v2*u,done:false};
+      }else{
+        const tau=t-tLeave, phase="飞出斜面";
+        const tFly=Math.min(tau,2*s.vy/s.g); // 落回斜面顶端高度时停止
+        return {phase,v1:s.v1x,v2:s.v2,vy:s.vy-s.g*tFly,v1x:s.v1x,x:s.xCart+s.v2*tFly,g1:s.v1x,g2:s.v2,done:tau>=2*s.vy/s.g};
+      }
+    }
+    case "chain":{
+      return {round:s.round,vBig:s.vBig,vPulse:s.vPulse,hit:s.hit,vBalls:s.vBalls||[],phase:"碰撞传递",
+              g1:s.vBig,g2:s.vPulse,done:s.round>=5&&s.t>7.5};
+    }
+    case "cart-wall":{
+      return {hits:s.hits,vcm:s.vcm,vcar:s.vcar,vblock:s.vblock,phase:s.phase,x:s.xCart,total:s.total,
+              g1:s.vcar,g2:s.vblock,done:s.hits>=5};
+    }
+    case "board-wall":{
+      return {hits:s.hits,vcm:s.vcm,vb:s.vb,vp:s.vp,phase:s.phase,x:s.xCart,rel:s.rel,L:s.L,
+              g1:s.vb,g2:s.vp,done:s.hits>=5};
+    }
+  }
+}
+
+/* ==================== 绘制辅助 ==================== */
+function setup(cv,w,h){
+  const dpr=window.devicePixelRatio||1;
+  cv.width=w*dpr; cv.height=h*dpr; cv.style.width="100%"; cv.style.aspectRatio=w+"/"+h;
+  const ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0); return ctx;
+}
+function font(){return getComputedStyle(document.body).fontFamily;}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function arrow(ctx,x1,y1,x2,y2,color,label){
+  ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=3;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  const ang=Math.atan2(y2-y1,x2-x1),hd=10;
+  ctx.beginPath();ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-hd*Math.cos(ang-.45),y2-hd*Math.sin(ang-.45));
+  ctx.lineTo(x2-hd*Math.cos(ang+.45),y2-hd*Math.sin(ang+.45));
+  ctx.closePath();ctx.fill();
+  if(label){ctx.font="bold 14px "+font();ctx.fillText(label,x2+(x2>x1?-2:4),y2-8);}
+}
+function ground(ctx,x1,x2,y){
+  ctx.strokeStyle="#8896a8";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
+  ctx.strokeStyle="#c3cedd";ctx.lineWidth=1.5;
+  for(let x=x1;x<x2;x+=18){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-7,y+8);ctx.stroke();}
+}
+function label(ctx,txt,x,y,color,size){
+  ctx.fillStyle=color||"#1b2a3d";ctx.font=(size||14)+"px "+font();ctx.fillText(txt,x,y);
+}
+function ball(ctx,x,y,r,fill,stroke){
+  const g=ctx.createRadialGradient(x-r*0.3,y-r*0.3,r*0.2,x,y,r);
+  g.addColorStop(0,"#ffffff");g.addColorStop(0.3,fill);g.addColorStop(1,fill);
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle=stroke||"#8a97a8";ctx.lineWidth=1.5;ctx.stroke();
+}
+function block(ctx,x,y,w,h,fill){
+  ctx.fillStyle=fill;ctx.fillRect(x,y,w,h);ctx.strokeStyle="#7d8b9e";ctx.lineWidth=1.5;ctx.strokeRect(x,y,w,h);
+}
+
+/* ==================== 场景绘制 ==================== */
+function drawScene(){
+  const c=CASES[cur],ctx=CV.scene;if(!ctx)return;
+  ctx.clearRect(0,0,SCENE_W,SCENE_H);
+  const st=compute(sim);
+  if(c.type==="arc-in"||c.type==="arc-out") drawArc(ctx,st,c);
+  else if(c.type==="incline-in"||c.type==="incline-out") drawIncline(ctx,st,c);
+  else if(c.type==="chain") drawChain(ctx,st,c);
+  else if(c.type==="cart-wall") drawCartWall(ctx,st,c);
+  else if(c.type==="board-wall") drawBoardWall(ctx,st,c);
+}
+function drawArc(ctx,st,c){
+  const cx=st.x, R=syncR(), Rpx=100, baseX=cx+70, cy=GROUND_Y, topY=GROUND_Y-Rpx;
+  ground(ctx,30,SCENE_W-20,GROUND_Y);
+  // 弧形小车
+  ctx.fillStyle="#dbe7f3";ctx.strokeStyle="#5a7fa6";ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(baseX,cy);ctx.lineTo(baseX+Rpx+80,cy);
+  ctx.lineTo(baseX+Rpx+80,cy-18);ctx.lineTo(baseX+Rpx,cy-18);ctx.stroke();ctx.fill();
+  ctx.beginPath();ctx.arc(baseX+Rpx,cy,Rpx,Math.PI,1.5*Math.PI);ctx.strokeStyle="#12507e";ctx.lineWidth=6;ctx.stroke();
+  // 轮
+  [baseX+22,baseX+Rpx+56].forEach(wx=>{ctx.fillStyle="#44566e";ctx.beginPath();ctx.arc(wx,cy+7,7,0,Math.PI*2);ctx.fill();});
+  label(ctx,"m₂",baseX+Rpx+46,cy-26,"#12507e",15);
+  // 球位置（滑出情形飞出后：球在弧顶正上方做竖直上抛，水平与车同步）
+  let bx,by;
+  const flying = c.type==="arc-out" && st.phase.indexOf("飞出")>=0;
+  if(flying){
+    bx=baseX+Rpx;
+    by=cy-Math.max(0,st.h)*54;
+  }else{
+    const h=Math.min(st.h||0,R);
+    const alpha=Math.asin(Math.max(0,h/R));
+    bx=baseX+Rpx*(1-Math.cos(alpha)); by=cy-Rpx*Math.sin(alpha);
+  }
+  ball(ctx,bx,by-11,11,"#e8833a","#b35f22");
+  label(ctx,"m₁",bx-26,by-30,"#b35f22",15);
+  // 速度箭头
+  if(!flying && st.v1!==undefined) arrow(ctx,bx+4,by-6,bx+4+Math.max(16,Math.abs(st.v1)*5)*(st.v1>=0?1:-1),by-6,css('--v'),"v₁");
+  if(st.v2!==undefined && Math.abs(st.v2)>0.15 && !flying) arrow(ctx,baseX+Rpx+22,cy-2,baseX+Rpx+22+Math.max(14,st.v2*5),cy-2,css('--v2'),"v₂");
+  // 高度
+  if(st.h>0.05){
+    ctx.strokeStyle="#1f9d63";ctx.setLineDash([4,3]);ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx,cy);ctx.stroke();ctx.setLineDash([]);
+    label(ctx,"h="+st.h.toFixed(2)+"m",bx+8,(by+cy)/2,"#1f9d63",13);
+  }
+  label(ctx,st.phase,40,36,"#12507e",16);
+  if(flying){
+    const av=Math.abs(st.vy);
+    arrow(ctx,bx+22,by-6,bx+22,by-6-Math.max(12,av*3)*(st.vy>=0?1:-1),css('--v'),"v_y");
+    arrow(ctx,bx+4,by+16,bx+4+Math.max(24,st.vx*6),by+16,css('--v2'),"vₓ=v₂");
+    label(ctx,"v₁ₓ = v₂ₓ = "+st.vx.toFixed(2)+"（球相对车竖直运动）",40,62,"#c2417a",14);
+  }
+}
+function syncR(){return cur===0?0.8:0.8;}
+function drawIncline(ctx,st,c){
+  const cx=st.x, th=30*Math.PI/180;
+  const slopePx=230, risePx=slopePx*Math.tan(th);
+  const x0=cx+70, yb=GROUND_Y, xTop=x0+slopePx, yTop=yb-risePx;
+  ground(ctx,30,SCENE_W-20,GROUND_Y);
+  // 斜面体
+  ctx.fillStyle="#e4ecf6";ctx.strokeStyle="#5a7fa6";ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(x0,yb);ctx.lineTo(xTop,yb);ctx.lineTo(xTop,yTop);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle="#44566e";ctx.beginPath();ctx.arc(x0+40,yb+7,7,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(xTop-22,yb+7,7,0,Math.PI*2);ctx.fill();
+  label(ctx,"m₂",xTop-12,yb-22,"#12507e",15);
+  // 滑块
+  const sm=Math.max(0,Math.min(1,(st.sm||0)/2.4));
+  const bx=x0+sm*slopePx, by=yb-sm*risePx;
+  ctx.save();ctx.translate(bx,by-11);ctx.rotate(-th);block(ctx,-13,-10,26,20,"#e8833a");ctx.restore();
+  label(ctx,"m₁",bx-30,by-34,"#b35f22",15);
+  if(st.v1!==undefined) arrow(ctx,bx+4,by-2,bx+4+Math.max(14,Math.abs(st.v1)*4)*(st.v1>=0?1:-1),by-2,css('--v'),"v₁");
+  if(st.v2!==undefined&&Math.abs(st.v2)>0.15) arrow(ctx,xTop+16,yb-4,xTop+16+Math.max(12,st.v2*4),yb-4,css('--v2'),"v₂");
+  if(c.type==="incline-out"&&st.phase==="飞出斜面"){
+    arrow(ctx,bx,by-26,bx,by-26-Math.max(12,Math.abs(st.vy||0)*3),css('--v'),"v_y");
+    label(ctx,"v₁sinθ = v₂sinθ − v_ycosθ",40,62,"#c2417a",14);
+  }
+  label(ctx,st.phase+"　|　h="+(st.h||0).toFixed(2)+" m",40,36,"#12507e",16);
+}
+function drawChain(ctx,st,c){
+  ground(ctx,30,SCENE_W-20,GROUND_Y);
+  const y=GROUND_Y-18, r=15, x0=90, gap=48;
+  // 大球
+  const bigX=x0+st.round*26;
+  ball(ctx,bigX,y,22,"#c0396b","#8c2449");label(ctx,"2m",bigX-14,y+38,"#8c2449",14);
+  if(st.vBig>0.02) arrow(ctx,bigX+6,y-30,bigX+6+Math.max(14,st.vBig*4),y-30,css('--v'),"v大="+st.vBig.toFixed(2));
+  // 小球串
+  const bs=st.vBalls||[];
+  for(let i=0;i<c_nBalls();i++){
+    const bx=x0+90+i*gap;
+    ball(ctx,bx,y,r,"#7b5cd6","#5a3fa0");label(ctx,String(i+1),bx-4,y+38,"#5a3fa0",13);
+    if(bs[i]>0.05) arrow(ctx,bx-8,y-26,bx-8+Math.max(14,bs[i]*4),y-26,css('--v'),"");
+  }
+  if(st.vPulse>0.05){
+    const px=x0+90+Math.max(0,Math.min(c_nBalls()-1,st.hit-1))*gap;
+    label(ctx,"传递 v="+(st.vPulse).toFixed(2),400,70,"#c2417a",15);
+  }
+  label(ctx,"每碰一次：v大 × 1/3　|　等质量小球：交换速度",40,36,"#12507e",16);
+}
+function c_nBalls(){return 5;}
+function drawCartWall(ctx,st,c){
+  const wallX=SCENE_W-70;
+  ground(ctx,30,wallX,GROUND_Y);
+  // 墙
+  ctx.fillStyle="#c9d4e2";ctx.fillRect(wallX,GROUND_Y-120,16,120);
+  ctx.strokeStyle="#7d8b9e";ctx.lineWidth=2;
+  for(let y=GROUND_Y-115;y<GROUND_Y;y+=14){ctx.beginPath();ctx.moveTo(wallX,y);ctx.lineTo(wallX-9,y+7);ctx.stroke();}
+  label(ctx,"墙",wallX-8,GROUND_Y-128,"#5a6b80",14);
+  const carX=Math.min(st.x,wallX-118);
+  // 车
+  block(ctx,carX,GROUND_Y-30,116,26,"#5b9bd5");
+  [carX+22,carX+92].forEach(wx=>{ctx.fillStyle="#34465e";ctx.beginPath();ctx.arc(wx,GROUND_Y-3,8,0,Math.PI*2);ctx.fill();});
+  // 块
+  block(ctx,carX+40,GROUND_Y-30-30,36,30,"#e8833a");
+  label(ctx,"M",carX+52,GROUND_Y-42,"#8a4a12",14);label(ctx,"m",carX+92,GROUND_Y-36,"#12507e",14);
+  if(st.phase==="bounce"){
+    arrow(ctx,carX+40,GROUND_Y-72,carX+40+Math.max(14,st.vcar*3)*(st.vcar>=0?1:-1),GROUND_Y-72,css('--v2'),"v车");
+    arrow(ctx,carX+76,GROUND_Y-52,carX+76+Math.max(14,st.vblock*3),GROUND_Y-52,css('--v'),"v块");
+  }else{
+    arrow(ctx,carX+58,GROUND_Y-72,carX+58+Math.max(14,st.vcm*3),GROUND_Y-72,css('--v'),"v共="+st.vcm.toFixed(2));
+  }
+  label(ctx,st.phase+"　|　第 "+st.hits+" 次撞墙　|　本次共速="+st.vcm.toFixed(2),40,36,"#12507e",15);
+}
+function drawBoardWall(ctx,st,c){
+  const wallX=SCENE_W-64;
+  ground(ctx,30,wallX,GROUND_Y);
+  ctx.fillStyle="#c9d4e2";ctx.fillRect(wallX,GROUND_Y-100,14,100);
+  label(ctx,"P",wallX-4,GROUND_Y-108,"#5a6b80",14);
+  const boardX=Math.min(st.x,wallX-210);
+  // 板 A
+  block(ctx,boardX,GROUND_Y-22,200,18,"#5b9bd5");
+  label(ctx,"A (2m)",boardX+80,GROUND_Y-28,"#12507e",14);
+  // 块 B
+  const relPos=Math.max(0,Math.min(178,st.rel*(200/5.4)));
+  const bx=boardX+relPos-22;
+  block(ctx,bx,GROUND_Y-22-26,22,26,"#e8833a");
+  label(ctx,"B",bx+6,GROUND_Y-34,"#8a4a12",13);
+  arrow(ctx,bx+4,GROUND_Y-60,bx+4+Math.max(12,Math.abs(st.vb)*3)*(st.vb>=0?1:-1),GROUND_Y-60,css('--v'),"vB");
+  arrow(ctx,boardX+100,GROUND_Y-40,boardX+100+Math.max(12,st.vp*3),GROUND_Y-40,css('--v2'),"vA");
+  label(ctx,st.phase+"　|　第 "+st.hits+" 次碰 P　|　共速="+st.vcm.toFixed(2)+"　|　相对位移="+st.rel.toFixed(2)+"m",40,36,"#12507e",15);
+}
+
+/* ==================== v–t 图 ==================== */
+function drawGraph(){
+  const ctx=CV.graph;if(!ctx)return;
+  ctx.clearRect(0,0,GRAPH_W,GRAPH_H);
+  const L=34,Rr=8,T=12,B=24,w=GRAPH_W-L-Rr,h=GRAPH_H-T-B;
+  ctx.strokeStyle="#c7d2e0";ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(L,T);ctx.lineTo(L,T+h);ctx.lineTo(L+w,T+h);ctx.stroke();
+  ctx.fillStyle="#8a97a8";ctx.font="11px sans-serif";
+  ctx.fillText("v",L-14,T+8);ctx.fillText("t",L+w-4,T+h+18);ctx.fillText("0",L-10,T+h+12);
+  const vmax=12,tmax=CASES[cur].dur;
+  ctx.strokeStyle="#eef2f7";for(let i=1;i<=3;i++){const y=T+h-i*h*3/4;ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(L+w,y);ctx.stroke();}
+  if(hist.length<2)return;
+  const drawLine=(key,color)=>{ctx.strokeStyle=color;ctx.lineWidth=2.2;ctx.beginPath();
+    hist.forEach((p,i)=>{const x=L+p.t/tmax*w,y=T+h-Math.min(1,Math.max(0,p[key]/vmax))*h;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();};
+  drawLine("g1",css('--v'));drawLine("g2",css('--v2'));
+}
+
+/* ==================== DOM 渲染 ==================== */
+function renderNav(){
+  const groups={"一次作用":["01","02","03","04"],"连续 / 多次碰撞":["05","06","07"]};
+  let html='<div class="cap">七个情形 · 点选查看动画</div>';
+  for(const g in groups){
+    html+='<div class="grp">'+g+'</div>';
+    groups[g].forEach(id=>{
+      const i=CASES.findIndex(c=>c.id===id),c=CASES[i];
+      html+=`<div class="tab ${i===cur?'active':''}" data-i="${i}" style="${i===cur?'background:'+c.color:''}">
+        <span class="no">${c.id}</span><span class="nm">${c.name}</span></div>`;
+    });
+  }
+  const nav=document.getElementById("nav");nav.innerHTML=html;
+  nav.querySelectorAll('.tab').forEach(t=>t.onclick=()=>select(+t.dataset.i));
+}
+function metricVals(st){
+  const c=CASES[cur];
+  switch(c.type){
+    case "arc-in":return [st.phase,st.h.toFixed(2),st.v1.toFixed(2),st.v2.toFixed(2),st.vcom.toFixed(2),st.vcrit.toFixed(2)];
+    case "arc-out":{const vy=Math.sqrt(s_vy2()),tf=2*vy/10;return [st.phase,st.vx.toFixed(2),st.vy.toFixed(2),(0.8+vy*vy/20).toFixed(2),tf.toFixed(2),(st.vx*tf).toFixed(2)];}
+    case "incline-in":return [st.phase,st.sm.toFixed(2),st.h.toFixed(2),st.v1.toFixed(2),st.v2.toFixed(2),st.vcom.toFixed(2)];
+    case "incline-out":return [st.phase,st.v1.toFixed(2),st.v2.toFixed(2),st.vy.toFixed(2),"1.0",st.v1x.toFixed(2)];
+    case "chain":return [st.round,st.vBig.toFixed(3),st.vPulse.toFixed(2),st.hit,"1/3","(1/3)ⁿ"];
+    case "cart-wall":return [st.hits,st.vcm.toFixed(2),"15","5",(st.vcm*st.vcm/30).toFixed(2),st.total.toFixed(2)];
+    case "board-wall":return [st.hits,st.vcm.toFixed(2),st.L.toFixed(1),(4*81/(27*0.5*10)*Math.pow(1/9,Math.max(0,st.hits-1))).toFixed(2),(5.4-st.rel).toFixed(2),st.rel.toFixed(2)];
+  }
+}
+function s_vy2(){return Math.max(0,64-3*(64/9)-16);}
+function renderContent(){
+  const c=CASES[cur];
+  document.getElementById("content").innerHTML=`
+    <div class="ctitle"><span class="badge" style="background:${c.color}">${c.id}</span>${c.title}</div>
+    <div class="cond"><b>条件：</b>${c.cond}</div>
+    <div class="stage">
+      <div>
+        <div class="scene"><canvas id="sc"></canvas></div>
+        <div class="ctrl">
+          <button class="btn primary" id="playBtn">⏸ 暂停</button>
+          <button class="btn" id="resetBtn">↻ 重播</button>
+          <button class="btn" id="speedBtn">速度 ×1</button>
+          <span class="sp">动画按物理规律驱动 · 推导见下方</span>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="metrics"><h3>实时物理量</h3><div class="mgrid" id="mgrid"></div></div>
+        <div class="graph"><h3>速度 – 时间 图像</h3><canvas id="gr"></canvas>
+          <div class="legend" id="legend"></div>
+        </div>
+      </div>
+    </div>
+    <div class="live" id="live"></div>
+    <div class="derive"><h3>分步推导（先链条，后工具）</h3>
+      ${c.steps.map(s=>`<div class="step ${s[2]||''}"><div class="tag">${s[0]}</div><div class="txt">${s[1]}</div></div>`).join("")}
+    </div>
+    <div class="boxes">
+      <div class="box ok"><h4>✓ 结论</h4><p>${c.conclusion}</p></div>
+      <div class="box warn"><h4>⚠ 易错点</h4><p>${c.trap}</p></div>
+    </div>`;
+  CV.scene=setup(document.getElementById("sc"),SCENE_W,SCENE_H);
+  CV.graph=setup(document.getElementById("gr"),GRAPH_W,GRAPH_H);
+  document.getElementById("mgrid").innerHTML=c.metrics.map((m,i)=>
+    `<div class="m"><div class="l">${m[0]}${m[1]?' ('+m[1]+')':''}</div><div class="val" id="mv${i}">—</div></div>`).join("");
+  document.getElementById("legend").innerHTML=`<span><i style="background:var(--v)"></i>橙：主速度</span><span><i style="background:var(--v2)"></i>紫：关联速度</span>`;
+  document.getElementById("playBtn").onclick=togglePlay;
+  document.getElementById("resetBtn").onclick=reset;
+  document.getElementById("speedBtn").onclick=cycleSpeed;
+  document.querySelectorAll('.node').forEach(n=>n.classList.toggle('on',c.nodes.includes(+n.dataset.node)));
+  document.querySelectorAll('.tool').forEach(t=>t.classList.toggle('on',c.tools.includes(t.dataset.tool)));
+  updateDOM();
+}
+function updateDOM(){
+  const st=compute(sim),c=CASES[cur],vals=metricVals(st);
+  vals.forEach((v,i)=>{const e=document.getElementById("mv"+i);if(e)e.textContent=v;});
+  const lv=document.getElementById("live");if(lv)lv.innerHTML=c.live(st);
+  drawGraph();
+}
+function togglePlay(){playing=!playing;const b=document.getElementById("playBtn");if(b)b.textContent=playing?"⏸ 暂停":"▶ 播放";if(playing)lastTs=performance.now();}
+function cycleSpeed(){speed=speed===1?1.5:speed===1.5?0.5:1;const b=document.getElementById("speedBtn");if(b)b.textContent="速度 ×"+speed;}
+function reset(){elapsed=0;hist=[];sim=newSim(CASES[cur].type);playing=true;const b=document.getElementById("playBtn");if(b)b.textContent="⏸ 暂停";lastTs=performance.now();}
+function select(i){cur=i;elapsed=0;hist=[];sim=newSim(CASES[cur].type);playing=true;lastTs=performance.now();renderNav();renderContent();}
+
+/* ==================== 物理推进 ==================== */
+function advance(dd){
+  const c=CASES[cur],s=sim;
+  if(c.type==="arc-in"||c.type==="arc-out"||c.type==="incline-in"||c.type==="incline-out"){
+    const st=compute(s);
+    s.xCart+= (st.v2||0)*dd*S*0.28;
+    s.t+=dd;
+  }
+  else if(c.type==="chain"){
+    s.t+=dd;
+    const period=1.15, newRound=Math.floor(s.t/period);
+    if(newRound>s.round && s.round<5){
+      s.round=newRound;
+      s.vBig*=1/3;
+      s.vPulse=(4/3)*6*Math.pow(1/3,s.round-1);
+      s.hit=Math.min(5,s.round+1);
+      s.vBalls=s.vBalls||[0,0,0,0,0];
+      // 第 r 轮的速度传到第 (5-r+1) 个球并保留；末球保留最大速度 4/3·v₀
+      // 最终第 k 球 v_k = (1/3)^(5-k)·(4/3)·v₀
+      s.vBalls[5-s.round]=s.vPulse;
+    }
+  }
+  else if(c.type==="cart-wall"){
+    const dt=dd;
+    if(s.phase==="approach"){
+      s.vcar=s.vcm;s.vblock=s.vcm;
+      const move=s.vcm*dt*S*0.55;
+      s.xCart+=move;
+      s.total+=s.vcm*dt;
+      if(s.xCart>=SCENE_W-70-118-1){
+        s.xCart=SCENE_W-70-118;s.hits++;
+        s.vcar=-s.vcm;s.vblock=s.vcm;s.phase="bounce";s.bounceT=0;
+      }
+    }else{
+      const v0=s.vcm;
+      s.bounceT+=dt;
+      s.vcar=-v0+s.ac*s.bounceT;
+      s.vblock=v0-s.ab*s.bounceT;
+      s.xCart+=s.vcar*dt*S*0.55;
+      s.total+=Math.abs(s.vcar)*dt;
+      if(s.vcar>=s.vblock){
+        s.vcm=v0/2;s.phase="approach";
+      }
+    }
+    s.t+=dt;
+  }
+  else if(c.type==="board-wall"){
+    const dt=dd;
+    if(s.phase==="approach"){
+      s.vb=s.vcm;s.vp=s.vcm;
+      s.xCart+=s.vcm*dt*S*0.55;
+      // 木板右端到达挡板（板长 200px），物块在板右端碰 P
+      if(s.xCart>=SCENE_W-64-205){
+        s.xCart=SCENE_W-64-205;s.hits++;
+        s.vb=-s.vcm;s.vp=s.vcm;s.phase="bounce";s.bounceT=0;
+      }
+    }else{
+      const v0=s.vcm;
+      s.bounceT+=dt;
+      s.vb=-v0+s.mu*s.g*s.bounceT;
+      s.vp=v0-(s.mu*s.m*s.g/s.M)*s.bounceT;
+      // 相对位移：物块相对板向左滑，距左端距离减小；每次共速共减 Δx=4v0²/(27μg)
+      s.rel+=(s.vb-s.vp)*dt;
+      s.xCart+=s.vp*dt*S*0.55;
+      if(s.vb>=s.vp){
+        s.vcm=v0/3;s.phase="approach";
+        s.rel=Math.min(s.rel,s.L);
+      }
+    }
+    s.t+=dt;
+  }
+}
+function loop(ts){
+  if(playing){
+    let dt=(ts-lastTs)/1000;if(dt>0.1)dt=0.1;lastTs=ts;
+    const dd=dt*speed;elapsed+=dd;
+    advance(dd);
+    const st=compute(sim);
+    hist.push({t:Math.min(elapsed,CASES[cur].dur),g1:st.g1||0,g2:st.g2||0});
+    if(hist.length>700)hist.shift();
+    updateDOM();
+    if(st.done){playing=false;const b=document.getElementById("playBtn");if(b)b.textContent="▶ 播放(已结束)";}
+  }else lastTs=ts;
+  drawScene();drawGraph();
+  raf=requestAnimationFrame(loop);
+}
+select(0);
+raf=requestAnimationFrame(loop);
+</script>
+</body>
+</html>
